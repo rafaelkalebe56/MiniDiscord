@@ -1,0 +1,77 @@
+# Mini Discord
+
+Projeto criado para **compartilhar a tela** e conversar por um **chat sem limite de texto**, com voz, direto no navegador.
+
+Ele foi rodado em um servidor simples, um **Moto G9** com Termux e Cloudflare Tunnel, e funcionou durante uns bons dias.
+
+## Como rodar no seu Android
+
+Estes passos supõem que a pasta `MiniDiscord` está em **Downloads**.
+
+### 1. Baixar as dependências
+Abra o Termux e rode:
+
+```bash
+termux-setup-storage
+pkg update && pkg upgrade
+pkg install python git cloudflared
+```
+
+O projeto usa apenas a biblioteca padrão do Python, então não precisa de `pip install`.
+
+### 2. Iniciar o projeto
+```bash
+cd ~/storage/downloads/MiniDiscord
+bash start.sh
+```
+
+Depois abra `http://127.0.0.1:8080` no navegador do próprio celular. No primeiro acesso, use o código que aparece no Termux para criar a conta do proprietário.
+
+Para parar o servidor, aperte `Ctrl` + `C`.
+
+### 3. Acessar de fora com o Cloudflare Tunnel
+1. Deixe o servidor rodando.
+2. No Termux, deslize da borda esquerda e toque em **New session**.
+3. Na nova sessão, rode:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8080
+```
+
+4. Copie o endereço terminado em `trycloudflare.com` que aparecer e envie aos amigos.
+
+Esse túnel rápido não precisa de conta na Cloudflare e é indicado para testes. O endereço muda cada vez que você o reinicia. Quem tiver o link pode criar uma conta, então compartilhe só com quem você confia.
+
+Sem o túnel, o site abre apenas no próprio aparelho.
+
+### Comandos úteis
+O local da pasta pode mudar no seu aparelho. Use:
+
+| Comando | O que faz |
+|---|---|
+| `ls` | Mostra os arquivos da pasta atual |
+| `cd nome-da-pasta` | Entra em uma pasta |
+| `cd ..` | Volta para a pasta anterior |
+
+`cd` abre somente pastas. Para ler um arquivo, use `cat nome-do-arquivo`.
+
+## Rodar no seu PC
+O código é o mesmo. Muda apenas isto:
+
+- **Dependências:** não use Termux. Instale o Python 3 pelo [python.org](https://www.python.org/downloads/) (no Windows, marque *Add Python to PATH*).
+- **Pasta:** entre no local onde ela está, por exemplo `cd Downloads/MiniDiscord`.
+- **Iniciar:** em vez de `bash start.sh`, rode `python app.py` (no Linux e no macOS, `python3 app.py`).
+- **Cloudflared:** no Windows, `winget install --id Cloudflare.cloudflared`; no macOS, `brew install cloudflared`; no Linux, veja os [downloads da Cloudflare](https://developers.cloudflare.com/tunnel/downloads/).
+
+Acesse `http://127.0.0.1:8080` e, para o túnel, use o mesmo comando do passo 3 em outro terminal.
+
+## Rodar na nuvem
+Este guia não cobre hospedagem na nuvem, porque os passos mudam de um serviço para outro. Use uma IA para ajudar nessa etapa, informando qual serviço escolheu.
+
+## Créditos
+- **Front-end:** GPT
+- **Back-end:** feito por mim
+- **Ideias novas e mudanças:** Claude e GPT
+- **Ícones:** GPT e bibliotecas de ícones
+- **Revisão do código:** inicialmente pelo GPT, depois pelo Claude
+- **Testes automatizados:** Claude
