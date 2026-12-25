@@ -112,8 +112,7 @@ def init_db() -> None:
             last_seen REAL NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-        DROP TABLE IF EXISTS presence;
-        CREATE TABLE presence (
+        CREATE TABLE IF NOT EXISTS live_presence (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             last_seen REAL NOT NULL,
             mic_muted INTEGER NOT NULL DEFAULT 0,
@@ -156,17 +155,6 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_message_access_user ON message_access(user_id, message_id);
         """)
-        # Migrate existing one-token accounts to independent browser sessions.
-        columns = {row[1] for row in con.execute("PRAGMA table_info(users)")}
-        for column, declaration in (("password_salt", "TEXT"), ("password_hash", "TEXT"),
-                                    ("password_iterations", "INTEGER")):
-            if column not in columns:
-                con.execute(f"ALTER TABLE users ADD COLUMN {column} {declaration}")
-        con.execute("INSERT OR IGNORE INTO sessions(token_hash,user_id,created_at,last_seen) "
-                    "SELECT token_hash,id,created_at,updated_at FROM users")
-        # Presence is intentionally volatile: after a server restart everyone reconnects manually.
-        con.execute("DELETE FROM presence")
-        con.execute("DELETE FROM signals")
 
 
 def token_digest(token: str) -> str:
@@ -345,11 +333,11 @@ def cleanup_if_due() -> None:
         referenced_audio: set[str] = set()
         with database() as con:
             stale = con.execute("""
-                SELECT p.user_id,u.name FROM presence p JOIN users u ON u.id=p.user_id
+                SELECT p.user_id,u.name FROM live_presence p JOIN users u ON u.id=p.user_id
                 WHERE p.last_seen < ?
             """, (now - PRESENCE_TTL,)).fetchall()
             for row in stale:
-                con.execute("DELETE FROM presence WHERE user_id=?", (row["user_id"],))
+                con.execute("DELETE FROM live_presence WHERE user_id=?", (row["user_id"],))
                 add_event(con, "member_leave", {"user_id": row["user_id"], "name": row["name"], "disconnected": True})
             old_msgs = con.execute("SELECT id,audio_path FROM messages WHERE created_at < ?", (now - MESSAGE_TTL,)).fetchall()
             for row in old_msgs:
@@ -409,7 +397,7 @@ def user_from_token(handler: "App") -> sqlite3.Row | None:
 
 def active_count(con: sqlite3.Connection, now: float | None = None) -> int:
     t = now if now is not None else time.time()
-    return int(con.execute("SELECT COUNT(*) FROM presence WHERE last_seen>=?", (t - PRESENCE_TTL,)).fetchone()[0])
+    return int(con.execute("SELECT COUNT(*) FROM live_presence WHERE last_seen>=?", (t - PRESENCE_TTL,)).fetchone()[0])
 
 
 def error_text(exc: Exception) -> str:
@@ -515,13 +503,13 @@ class App(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Cursor inválido."}, 400)
             now = time.time()
             with database() as con:
-                present = con.execute("SELECT user_id FROM presence WHERE user_id=?", (user["id"],)).fetchone()
+                present = con.execute("SELECT user_id FROM live_presence WHERE user_id=?", (user["id"],)).fetchone()
                 if not present:
                     return self.send_json({"error": "Você saiu da sala."}, 410)
-                con.execute("UPDATE presence SET last_seen=? WHERE user_id=?", (now, user["id"]))
+                con.execute("UPDATE live_presence SET last_seen=? WHERE user_id=?", (now, user["id"]))
                 people = con.execute("""
                     SELECT u.id,u.name,u.is_owner,u.photo_path,p.mic_muted,p.sharing,p.conn,p.typing_until
-                    FROM presence p JOIN users u ON u.id=p.user_id
+                    FROM live_presence p JOIN users u ON u.id=p.user_id
                     WHERE p.last_seen>=? ORDER BY u.created_at
                 """, (now - PRESENCE_TTL,)).fetchall()
                 events = con.execute("SELECT id,kind,payload,created_at FROM events WHERE id>? ORDER BY id LIMIT 150",
@@ -752,7 +740,7 @@ class App(BaseHTTPRequestHandler):
             token = self.headers.get("Authorization", "")[7:].strip()
             with database() as con:
                 con.execute("DELETE FROM sessions WHERE token_hash=?", (token_digest(token),))
-                con.execute("DELETE FROM presence WHERE user_id=?", (user["id"],))
+                con.execute("DELETE FROM live_presence WHERE user_id=?", (user["id"],))
             return self.send_json({"ok": True})
 
         user = self.require_user()
@@ -763,14 +751,14 @@ class App(BaseHTTPRequestHandler):
             now = time.time()
             with database() as con:
                 con.execute("BEGIN IMMEDIATE")
-                existing = con.execute("SELECT last_seen FROM presence WHERE user_id=?", (user["id"],)).fetchone()
+                existing = con.execute("SELECT last_seen FROM live_presence WHERE user_id=?", (user["id"],)).fetchone()
                 already_active = bool(existing and existing["last_seen"] >= now - PRESENCE_TTL)
                 if not already_active and active_count(con, now) >= MAX_PEOPLE:
                     return self.send_json({"error": "A sala já está cheia (5/5)."}, 409)
                 # Não reaproveite ofertas/candidatos ICE da conexão anterior após uma nova entrada.
                 con.execute("DELETE FROM signals WHERE to_user=? OR from_user=?", (user["id"], user["id"]))
                 previous_event = con.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
-                con.execute("INSERT INTO presence(user_id,last_seen,mic_muted,sharing,conn) VALUES(?,?,0,0,?) "
+                con.execute("INSERT INTO live_presence(user_id,last_seen,mic_muted,sharing,conn) VALUES(?,?,0,0,?) "
                             "ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen,mic_muted=0,sharing=0,conn=excluded.conn",
                             (user["id"], now, secrets.token_hex(8)))
                 kind = "owner_join" if user["is_owner"] else "member_join"
@@ -779,7 +767,7 @@ class App(BaseHTTPRequestHandler):
 
         if path == "/api/leave":
             with database() as con:
-                con.execute("DELETE FROM presence WHERE user_id=?", (user["id"],))
+                con.execute("DELETE FROM live_presence WHERE user_id=?", (user["id"],))
                 add_event(con, "member_leave", {"user_id": user["id"], "name": user["name"], "disconnected": False})
             return self.send_json({"ok": True})
 
@@ -918,7 +906,7 @@ class App(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[a-f0-9]{32}", to_user) or not isinstance(payload, dict):
                 return self.send_json({"error": "Sinalização inválida."}, 400)
             with database() as con:
-                target = con.execute("SELECT user_id FROM presence WHERE user_id=? AND last_seen>=?",
+                target = con.execute("SELECT user_id FROM live_presence WHERE user_id=? AND last_seen>=?",
                                      (to_user, time.time() - PRESENCE_TTL)).fetchone()
                 if not target:
                     return self.send_json({"error": "Participante desconectado."}, 410)
@@ -933,7 +921,7 @@ class App(BaseHTTPRequestHandler):
             mic_muted = bool(data.get("mic_muted", False))
             sharing = bool(data.get("sharing", False))
             with database() as con:
-                con.execute("UPDATE presence SET last_seen=?,mic_muted=?,sharing=? WHERE user_id=?",
+                con.execute("UPDATE live_presence SET last_seen=?,mic_muted=?,sharing=? WHERE user_id=?",
                             (time.time(), int(mic_muted), int(sharing), user["id"]))
             return self.send_json({"ok": True})
 
@@ -944,7 +932,7 @@ class App(BaseHTTPRequestHandler):
             # O prazo é só uma garantia caso o aviso de parada não chegue.
             until = time.time() + 3 if data.get("typing") else 0
             with database() as con:
-                con.execute("UPDATE presence SET typing_until=? WHERE user_id=?", (until, user["id"]))
+                con.execute("UPDATE live_presence SET typing_until=? WHERE user_id=?", (until, user["id"]))
             return self.send_json({"ok": True})
 
         if path == "/api/event":
@@ -998,7 +986,7 @@ class App(BaseHTTPRequestHandler):
         message_id = message_id or secrets.token_hex(16)
         now = time.time()
         with database() as con:
-            active = con.execute("SELECT user_id FROM presence WHERE last_seen>=?", (now - PRESENCE_TTL,)).fetchall()
+            active = con.execute("SELECT user_id FROM live_presence WHERE last_seen>=?", (now - PRESENCE_TTL,)).fetchall()
             active_ids = [r["user_id"] for r in active]
             if user["id"] not in active_ids:
                 if audio_path:
@@ -1014,7 +1002,7 @@ class App(BaseHTTPRequestHandler):
             con.executemany("INSERT INTO message_access(message_id,user_id) VALUES(?,?)",
                             [(message_id, uid) for uid in active_ids])
             seq = cur.lastrowid
-            con.execute("UPDATE presence SET typing_until=0 WHERE user_id=?", (user["id"],))
+            con.execute("UPDATE live_presence SET typing_until=0 WHERE user_id=?", (user["id"],))
             add_event(con, "message_new", {"message_id": message_id, "seq": seq})
         return self.send_json({"ok": True, "id": message_id, "seq": seq})
 
