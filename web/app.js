@@ -719,6 +719,7 @@
     const button = $('leave-button');
     button.disabled = true;
     await stopSharing();
+    stopOwnerArrival();
     state.active = false;
     state.session += 1;
     stopLoops();
@@ -1222,68 +1223,170 @@
     }
   }
 
+  let arrivalRun = null;
+
+  function stopOwnerArrival() {
+    const run = arrivalRun;
+    if (!run) return;
+    arrivalRun = null;
+    cancelAnimationFrame(run.frame);
+    run.timers.forEach(clearTimeout);
+    run.output?.disconnect();
+    navigator.vibrate?.(0);
+    run.avatar?.classList.remove('owner-photo-hidden');
+    $('owner-arrival').classList.remove('chegou', 'treme');
+    $('owner-arrival').hidden = true;
+  }
+
   async function playOwnerArrival() {
-    const visible = document.visibilityState === 'visible';
-    const overlay = $('owner-arrival');
-    const ownerNode = [...state.participantNodes.values()].find((node) => node.dataset.owner === '1');
-    const owner = [...state.people.values()].find((person) => person.owner);
-    const ownerAvatar = ownerNode?.querySelector('.avatar-placeholder');
-    if (visible) {
-      if (ownerAvatar) ownerAvatar.classList.add('owner-photo-hidden');
-      overlay.hidden = false;
-      $('arrival-text').textContent = `${owner?.name || 'O proprietário'} entrou na chamada`;
-      window.setTimeout(() => {
-        if (ownerAvatar) {
-          ownerAvatar.classList.remove('owner-photo-hidden');
-          ownerAvatar.classList.add('owner-photo-reveal');
-          window.setTimeout(() => ownerAvatar.classList.remove('owner-photo-reveal'), 1100);
-        }
-      }, 6100);
-      window.setTimeout(() => { overlay.hidden = true; }, 10000);
-    }
-    // O efeito sonoro é independente do áudio da chamada e também é tentado em segundo plano.
+    stopOwnerArrival();
+    const run = arrivalRun = { timers: [], frame: 0 };
+    const later = (ms, fn) => run.timers.push(window.setTimeout(fn, ms));
+    later(8000, stopOwnerArrival);
+    if (document.visibilityState === 'visible') showOwnerArrival(run, later);
+    // O som também é tentado com a aba em segundo plano.
     const context = await ensureAudioContext();
-    if (!context) return;
+    if (context && arrivalRun === run) playPortalSound(context, run);
+  }
+
+  function playPortalSound(context, run) {
+    const out = run.output = context.createGain();
+    const limiter = context.createDynamicsCompressor();
+    out.gain.value = .6;
+    out.connect(limiter).connect(context.destination);
     const now = context.currentTime;
-    // Sinal sonoro original: abertura suave, clarão e grave curto.
-    const shimmer = context.createOscillator();
-    const shimmerGain = context.createGain();
-    shimmer.type = 'sine';
-    shimmer.frequency.setValueAtTime(940, now + .35);
-    shimmer.frequency.exponentialRampToValueAtTime(310, now + 2.6);
-    shimmerGain.gain.setValueAtTime(.0001, now + .35);
-    shimmerGain.gain.exponentialRampToValueAtTime(.065, now + .75);
-    shimmerGain.gain.exponentialRampToValueAtTime(.0001, now + 2.9);
-    shimmer.connect(shimmerGain).connect(context.destination);
-    shimmer.start(now + .35); shimmer.stop(now + 2.85);
-    const sub = context.createOscillator();
-    const subGain = context.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(92, now + 4.1);
-    sub.frequency.exponentialRampToValueAtTime(38, now + 5.8);
-    subGain.gain.setValueAtTime(.0001, now + 4.1);
-    subGain.gain.exponentialRampToValueAtTime(.24, now + 4.35);
-    subGain.gain.exponentialRampToValueAtTime(.0001, now + 6.05);
-    sub.connect(subGain).connect(context.destination);
-    sub.start(now + 4.1); sub.stop(now + 6.1);
-    const tail = context.createOscillator();
-    const tailGain = context.createGain();
-    tail.type = 'triangle'; tail.frequency.setValueAtTime(330, now + 6.3);
-    tail.frequency.exponentialRampToValueAtTime(165, now + 8.05);
-    tailGain.gain.setValueAtTime(.0001, now + 6.3);
-    tailGain.gain.exponentialRampToValueAtTime(.045, now + 6.65);
-    tailGain.gain.exponentialRampToValueAtTime(.0001, now + 8.3);
-    tail.connect(tailGain).connect(context.destination);
-    tail.start(now + 6.3); tail.stop(now + 8.35);
-    const finalLow = context.createOscillator();
-    const finalGain = context.createGain();
-    finalLow.type = 'sine'; finalLow.frequency.setValueAtTime(110, now + 7.8);
-    finalLow.frequency.exponentialRampToValueAtTime(55, now + 9.55);
-    finalGain.gain.setValueAtTime(.0001, now + 7.8);
-    finalGain.gain.exponentialRampToValueAtTime(.055, now + 8.1);
-    finalGain.gain.exponentialRampToValueAtTime(.0001, now + 9.8);
-    finalLow.connect(finalGain).connect(context.destination);
-    finalLow.start(now + 7.8); finalLow.stop(now + 9.82);
+    const play = (source, at, length, volume, attack = .02) => {
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + attack);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+      source.connect(gain).connect(out);
+      source.start(at); source.stop(at + length);
+    };
+    const tone = (from, delay, length, volume, type = 'sine', to = from) => {
+      const osc = context.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(to, now + delay + length);
+      play(osc, now + delay, length, volume);
+    };
+    const noise = (delay, length, volume, from, to, attack = .01) => {
+      const buffer = context.createBuffer(1, Math.floor(context.sampleRate * length), context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const source = context.createBufferSource();
+      const filter = context.createBiquadFilter();
+      source.buffer = buffer;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(from, now + delay);
+      filter.frequency.exponentialRampToValueAtTime(to, now + delay + length);
+      source.connect(filter);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(volume, now + delay + attack);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + delay + length);
+      filter.connect(gain).connect(out);
+      source.start(now + delay);
+    };
+    tone(60, 0, 2, .25, 'sawtooth', 900);
+    tone(90, 0, 2, .2, 'square', 1350);
+    noise(0, 2, .4, 100, 8000, 1.9);
+    tone(130, 2, 1.6, .8, 'sine', 30);
+    noise(2, 1.2, .5, 3000, 80);
+    [523, 659, 784, 988, 1175, 1568].forEach((f, i) => {
+      tone(f, 2.2 + i * .12, 2, .12, 'triangle');
+      tone(f * 2, 2.9 + i * .12, .8, .05);
+    });
+  }
+
+  function showOwnerArrival(run, later) {
+    const overlay = $('owner-arrival');
+    const owner = [...state.people.values()].find((person) => person.owner);
+    run.avatar = [...state.participantNodes.values()].find((node) => node.dataset.owner === '1')?.querySelector('.avatar-placeholder');
+    run.avatar?.classList.add('owner-photo-hidden');
+    $('arrival-name').textContent = owner?.name || 'O proprietário';
+    loadParticipantPhoto(owner?.id, Boolean(owner?.has_photo), overlay.querySelector('.arrival-avatar'));
+    overlay.hidden = false;
+
+    const canvas = overlay.querySelector('canvas');
+    const g = canvas.getContext('2d');
+    const W = canvas.width = window.innerWidth;
+    const H = canvas.height = window.innerHeight;
+    const cx = W / 2;
+    const cy = H / 2;
+    const rand = (n) => Math.random() * n;
+    const start = performance.now();
+    let sparks = [];
+    let bolts = [];
+    const bolt = () => {
+      let x = rand(W);
+      const points = [[x, 0]];
+      for (let y = 35; y < H + 35; y += 35) points.push([x += rand(90) - 45, y]);
+      bolts.push({ points, life: 1 });
+    };
+    navigator.vibrate?.([40, 300, 50, 250, 60, 200, 80, 150, 100, 100, 150]);
+    later(2000, () => {
+      overlay.classList.add('chegou', 'treme');
+      navigator.vibrate?.([300, 60, 200]);
+      for (let i = 0; i < 180; i++) {
+        const a = rand(6.283);
+        const v = 2 + rand(14);
+        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 2 + rand(6), color: '#ffc83d' });
+      }
+      for (let i = 0; i < 4; i++) bolt();
+    });
+    for (let ms = 2500; ms < 7000; ms += 450) later(ms, () => { bolt(); navigator.vibrate?.(60); });
+
+    const draw = (time) => {
+      const t = Math.max(0, time - start);
+      g.clearRect(0, 0, W, H);
+      g.globalAlpha = 1;
+      if (t < 2000) {
+        for (let i = 0; i < 220; i++) {
+          const d = ((i * 37 - t * .5) % 500 + 500) % 500;
+          const a = i * 2.4 + t / 250 + d / 90;
+          g.fillStyle = `hsl(${180 + i % 110} 100% 65%)`;
+          g.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 5, 5);
+        }
+        g.lineWidth = 8;
+        for (let i = 0; i < 5; i++) {
+          g.strokeStyle = `hsl(${180 + i * 25} 100% 60%)`;
+          g.beginPath();
+          g.arc(cx, cy, (20 + i * 22) * Math.min(1, t / 1200), t / 200 + i, t / 200 + i + 4);
+          g.stroke();
+        }
+      } else {
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(t / 2500);
+        g.fillStyle = '#ffc83d';
+        g.globalAlpha = .1;
+        for (let i = 0; i < 14; i++) {
+          g.rotate(6.283 / 14);
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(W + H, -60); g.lineTo(W + H, 60); g.fill();
+        }
+        g.restore();
+        for (let i = 0; i < 3; i++) sparks.push({ x: rand(W), y: -10, vx: rand(2) - 1, vy: 2, size: 4 + rand(6), color: i % 2 ? '#ffc83d' : '#fff1b0' });
+      }
+      sparks = sparks.filter((s) => s.y < H + 20 && s.size > .6);
+      for (const s of sparks) {
+        s.x += s.vx; s.y += s.vy; s.vx *= .98; s.vy += .14; s.size *= .99;
+        g.fillStyle = s.color;
+        g.fillRect(s.x, s.y, s.size, s.size * 1.6);
+      }
+      bolts = bolts.filter((b) => b.life > 0);
+      g.shadowColor = '#9d7bff'; g.shadowBlur = 25; g.strokeStyle = '#fff'; g.lineWidth = 4;
+      for (const b of bolts) {
+        g.globalAlpha = b.life;
+        g.beginPath();
+        b.points.forEach(([x, y]) => g.lineTo(x, y));
+        g.stroke();
+        b.life -= .05;
+      }
+      g.shadowBlur = 0;
+      run.frame = requestAnimationFrame(draw);
+    };
+    run.frame = requestAnimationFrame(draw);
   }
 
   async function fetchMessages(initial) {

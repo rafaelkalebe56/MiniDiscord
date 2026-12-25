@@ -166,7 +166,19 @@
   </div>
 
   <div id="owner-arrival" class="owner-arrival" hidden>
-    <div class="arrival-rays"></div><div class="arrival-flash"></div><div class="arrival-center"><span class="arrival-avatar"><svg><use href="#i-user"/></svg></span><strong id="arrival-text">Rafael entrou na chamada</strong></div>
+    <canvas class="arrival-canvas"></canvas>
+    <div class="arrival-center">
+      <svg class="arrival-crown" viewBox="0 0 120 84" aria-hidden="true">
+        <defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c2"/><stop offset=".45" stop-color="#ffc83d"/><stop offset="1" stop-color="#a86b00"/></linearGradient></defs>
+        <path fill="url(#ouro)" stroke="#fff1b8" stroke-width="2" stroke-linejoin="round" d="M14 64 7 20l29 22L60 8l24 34 29-22-7 44Z"/>
+        <rect x="14" y="68" width="92" height="11" rx="4" fill="url(#ouro)"/>
+        <g fill="url(#ouro)"><circle cx="7" cy="17" r="6"/><circle cx="60" cy="7" r="6"/><circle cx="113" cy="17" r="6"/></g>
+        <path fill="#35e6ff" d="m60 42 8 11-8 11-8-11Z"/><g fill="#b57bff"><circle cx="34" cy="55" r="5"/><circle cx="86" cy="55" r="5"/></g>
+      </svg>
+      <div class="arrival-ring"><span class="arrival-avatar"></span></div>
+      <strong id="arrival-name"></strong>
+      <span id="arrival-text">entrou na chamada</span>
+    </div>
   </div>
 
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
