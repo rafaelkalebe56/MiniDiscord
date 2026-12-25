@@ -393,3 +393,14 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .entry-tabs:not(.register) .entry-thumb { animation: thumb-left .5s ease; }
 @keyframes thumb-right { 45% { transform: scale(1.12, .9); } }
 @keyframes thumb-left { 45% { transform: scale(1.12, .9); } }
+
+/* Botões de remover foto e sair da conta */
+.soft-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; min-height: 32px; margin-top: 4px; padding: 7px 13px; border: 1px solid rgba(232,100,110,.28); border-radius: 999px; background: rgba(214,69,80,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); color: #ff9aa2; font-size: 11px; font-weight: 620; cursor: pointer; transition: background .16s, transform .16s; }
+.soft-button:hover { background: rgba(214,69,80,.24); }
+.soft-button:active { transform: scale(.96); }
+.soft-button svg { width: 14px; height: 14px; }
+.soft-button.wide { width: 100%; min-height: 42px; font-size: 12px; }
+
+/* Selo de mensagens não lidas */
+.control-dock .dock-button { position: relative; }
+.dock-button .unread-badge { position: absolute; top: 3px; left: calc(50% + 4px); min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 5px; border: 2px solid #141414; border-radius: 999px; background: #ff3b30; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; animation: activity-pop .3s cubic-bezier(.34,1.56,.64,1); }

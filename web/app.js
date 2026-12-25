@@ -732,6 +732,7 @@
     state.audioMuted = false;
     updateDock();
     clearReply();
+    clearUnread();
     $('chat-panel').classList.remove('open');
     $('room-screen').hidden = true;
     $('left-screen').hidden = false;
@@ -1183,6 +1184,8 @@
     if (event.kind === 'message_deleted') {
       if (state.currentMessageAudio?.messageId === payload.message_id) stopMessageAudio();
       state.messages = state.messages.filter((message) => message.id !== payload.message_id);
+      unread.delete(payload.message_id);
+      updateBadge();
       renderMessages();
     }
     if (event.kind === 'message_new') fetchMessages(false);
@@ -1289,6 +1292,7 @@
       const path = initial || state.messageCursor === 0 ? '/api/messages' : `/api/messages?after=${state.messageCursor}`;
       const data = await get(path);
       let changed = false;
+      if (!initial) notifyNewMessages(data.messages || []);
       if (initial || state.messageCursor === 0) {
         state.messages = data.messages || [];
         changed = true;
@@ -1309,6 +1313,50 @@
       if (changed) renderMessages();
     } catch (_) {}
   }
+
+  // Selo de mensagens não lidas e um toque curto a cada mensagem de outra pessoa.
+  const unread = new Set();
+
+  function chatIsVisible() {
+    return document.visibilityState === 'visible' && $('chat-panel').getClientRects().length > 0;
+  }
+
+  function updateBadge() {
+    const badge = $('chat-badge');
+    badge.hidden = unread.size === 0;
+    badge.textContent = unread.size > 9 ? '9+' : String(unread.size);
+    $('chat-button').setAttribute('aria-label', unread.size ? `Abrir conversa, ${unread.size} não lidas` : 'Abrir conversa');
+  }
+
+  function clearUnread() { unread.clear(); updateBadge(); }
+
+  function notifyNewMessages(messages) {
+    const known = new Set(state.messages.map((message) => message.id));
+    const fresh = messages.filter((message) => !known.has(message.id) && message.sender_id !== state.me.id);
+    if (!fresh.length) return;
+    if (!chatIsVisible()) fresh.forEach((message) => unread.add(message.id));
+    updateBadge();
+    playMessageSound();
+  }
+
+  async function playMessageSound() {
+    if (state.audioMuted) return;
+    const context = await ensureAudioContext();
+    if (!context || context.state !== 'running') return;
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(1320, now);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.exponentialRampToValueAtTime(.09, now + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .14);
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start(now);
+    oscillator.stop(now + .16);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (chatIsVisible()) clearUnread(); });
 
   function renderMessages() {
     const list = $('chat-list');
@@ -1924,6 +1972,7 @@
 
   $('chat-button').addEventListener('click', () => {
     $('chat-panel').classList.toggle('open');
+    if (chatIsVisible()) clearUnread();
   });
   $('chat-close').addEventListener('click', () => $('chat-panel').classList.remove('open'));
 
