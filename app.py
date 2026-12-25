@@ -9,11 +9,9 @@ import mimetypes
 import os
 import re
 import secrets
-import shlex
 import shutil
 import sqlite3
 import subprocess
-import sys
 import threading
 import time
 import unicodedata
@@ -42,20 +40,12 @@ _last_cleanup = 0.0
 _shutdown_event = threading.Event()
 LOGIN_FAILURES: dict[str, tuple[int, float, float]] = {}
 LOGIN_FAILURES_LOCK = threading.Lock()
+RECORDING_UNTIL: dict[str, float] = {}
 PASSWORD_ITERATIONS = 310_000
-LEGACY_SERVER_NOTIFICATION_ID = 731204
 
 for folder in (DATA_DIR, PHOTO_DIR, AUDIO_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
-INTERNAL_KEY_PATH = DATA_DIR / "internal.key"
-if not INTERNAL_KEY_PATH.exists():
-    INTERNAL_KEY_PATH.write_text(secrets.token_urlsafe(32), encoding="utf-8")
-    try:
-        INTERNAL_KEY_PATH.chmod(0o600)
-    except OSError:
-        pass
-INTERNAL_KEY = INTERNAL_KEY_PATH.read_text(encoding="utf-8").strip()
 ICE_SERVERS = [{"urls": "stun:stun.l.google.com:19302"}]
 TURN_URLS = [u.strip() for u in os.environ.get("TURN_URLS", "").split(",") if u.strip()]
 if TURN_URLS and os.environ.get("TURN_USERNAME") and os.environ.get("TURN_CREDENTIAL"):
@@ -282,24 +272,6 @@ def ensure_owner_setup() -> str | None:
     return code
 
 
-def clear_legacy_notifications() -> None:
-    remove = shutil.which("termux-notification-remove")
-    if not remove:
-        return
-    old_ids: list[int] = [LEGACY_SERVER_NOTIFICATION_ID]
-    with database() as con:
-        tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if "join_requests" in tables:
-            old_ids.extend(int(row[0]) for row in con.execute(
-                "SELECT notification_id FROM join_requests WHERE notification_id IS NOT NULL"))
-    for notification_id in set(old_ids):
-        try:
-            subprocess.run([remove, str(notification_id)], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=3, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-
-
 def start_android_keepalive() -> None:
     wake = shutil.which("termux-wake-lock")
     if wake:
@@ -398,10 +370,6 @@ def user_from_token(handler: "App") -> sqlite3.Row | None:
 def active_count(con: sqlite3.Connection, now: float | None = None) -> int:
     t = now if now is not None else time.time()
     return int(con.execute("SELECT COUNT(*) FROM live_presence WHERE last_seen>=?", (t - PRESENCE_TTL,)).fetchone()[0])
-
-
-def error_text(exc: Exception) -> str:
-    return str(exc) if isinstance(exc, ValueError) else "Não foi possível concluir essa ação."
 
 
 class App(BaseHTTPRequestHandler):
@@ -521,7 +489,8 @@ class App(BaseHTTPRequestHandler):
             return self.send_json({
                 "people": [{"id": p["id"], "name": p["name"], "owner": bool(p["is_owner"]),
                             "has_photo": bool(p["photo_path"]), "mic_muted": bool(p["mic_muted"]),
-                            "sharing": bool(p["sharing"]), "conn": p["conn"], "typing": p["typing_until"] > now} for p in people],
+                            "sharing": bool(p["sharing"]), "conn": p["conn"], "typing": p["typing_until"] > now,
+                            "recording": RECORDING_UNTIL.get(p["id"], 0) > now} for p in people],
                 "events": [{"id": e["id"], "kind": e["kind"], "payload": json.loads(e["payload"]),
                             "created_at": e["created_at"]} for e in events],
                 "signals": [{"id": s["id"], "from": s["from_user"], "payload": json.loads(s["payload"])} for s in signals],
@@ -931,6 +900,8 @@ class App(BaseHTTPRequestHandler):
                 return
             # O prazo é só uma garantia caso o aviso de parada não chegue.
             until = time.time() + 3 if data.get("typing") else 0
+            if "recording" in data:
+                RECORDING_UNTIL[user["id"]] = time.time() + 3 if data.get("recording") else 0
             with database() as con:
                 con.execute("UPDATE live_presence SET typing_until=? WHERE user_id=?", (until, user["id"]))
             return self.send_json({"ok": True})
@@ -1009,7 +980,6 @@ class App(BaseHTTPRequestHandler):
 
 def main() -> None:
     init_db()
-    clear_legacy_notifications()
     ensure_owner_setup()
     server = ThreadingHTTPServer((HOST, PORT), App)
     server.daemon_threads = True

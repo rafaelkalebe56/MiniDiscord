@@ -18,8 +18,7 @@
     micStream: null, micMuted: false, audioMuted: false, audioMode: localStorage.getItem(AUDIO_MODE_KEY) || 'voice',
     audioContext: null, voiceFrame: null, replyTo: null,
     currentMessageAudio: null, audioUnlockNotice: false,
-    recorder: null, recorderChunks: [], recorderStartedAt: 0, recorderTimer: null, recordingStream: null,
-    recordingBlob: null, recordingMime: '', recordingDuration: 0, discardRecording: false,
+    rec: null, recStarting: false,
     objectUrls: new Set(), syncFailures: 0, lastShareCount: 0, session: 0, rejoining: false, userAudio: new Map(),
   };
 
@@ -65,6 +64,11 @@
       $(id).hidden = id !== visibleForm;
     }
     $('entry-error').textContent = '';
+    const tabs = $('entry-tabs');
+    tabs.hidden = mode !== 'login' && mode !== 'register';
+    tabs.classList.toggle('register', mode === 'register');
+    $('show-login').setAttribute('aria-pressed', String(mode === 'login'));
+    $('show-register').setAttribute('aria-pressed', String(mode === 'register'));
     const titles = { setup: 'Configurar sala', login: 'Entrar', register: 'Criar conta', legacy: 'Definir senha' };
     const descriptions = { setup: 'Crie a conta do proprietário.', login: 'Entre com seu nome de usuário e senha.',
       register: 'Escolha um nome de usuário e uma senha.', legacy: 'Sua conta antiga precisa de uma senha para continuar.' };
@@ -1564,6 +1568,7 @@
     }
   });
   $('message-input').addEventListener('input', (event) => {
+    updateSendButton();
     trackTyping(event.target.value);
     event.target.style.height = 'auto';
     event.target.style.height = `${Math.min(event.target.scrollHeight, 115)}px`;
@@ -1600,14 +1605,57 @@
     typingTimer = setTimeout(stopTyping, 2000);
   }
 
+  // Avatares acima da caixa de texto: quem está digitando e quem está gravando.
+  let activityKey = '';
+
   function renderTyping() {
-    const names = [...state.people.values()]
-      .filter((person) => person.typing && person.id !== state.me.id)
-      .map((person) => person.name);
-    const node = $('typing-indicator');
-    node.hidden = names.length === 0;
-    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0];
-    node.textContent = names.length ? `${list} ${names.length > 1 ? 'estão' : 'está'} digitando...` : '';
+    const others = [...state.people.values()].filter((person) => person.id !== state.me?.id);
+    const groups = [
+      ['recording', others.filter((person) => person.recording)],
+      ['typing', others.filter((person) => person.typing && !person.recording)],
+    ].filter(([, people]) => people.length);
+    const photo = (id) => state.participantNodes.get(id)?.querySelector('.avatar-image');
+    // Só redesenha quando algo muda, para a animação não recomeçar a cada sincronização.
+    const key = JSON.stringify(groups.map(([kind, people]) => [kind, people.map((p) => [p.id, p.name, photo(p.id)?.src])]));
+    if (key === activityKey) return;
+    activityKey = key;
+    const box = $('typing-indicator');
+    box.hidden = groups.length === 0;
+    box.replaceChildren(...groups.map(([kind, people]) => {
+      const row = document.createElement('div');
+      row.className = `activity ${kind}`;
+      const avatars = document.createElement('div');
+      avatars.className = 'activity-avatars';
+      for (const person of people.slice(0, 2)) {
+        const avatar = document.createElement('span');
+        avatar.className = 'activity-avatar';
+        const image = photo(person.id);
+        if (image) avatar.append(image.cloneNode());
+        else avatar.innerHTML = ICON_USER;
+        avatars.append(avatar);
+      }
+      if (people.length > 2) {
+        const more = document.createElement('span');
+        more.className = 'activity-avatar';
+        more.textContent = `+${people.length - 2}`;
+        avatars.append(more);
+      }
+      const bubble = document.createElement('div');
+      bubble.className = 'activity-bubble';
+      bubble.innerHTML = `${kind === 'recording' ? '<svg aria-hidden="true"><use href="#i-mic"></use></svg>' : ''}<span class="dots"><i></i><i></i><i></i></span><span class="activity-text"></span>`;
+      const names = people.length > 2 ? `${people.length} pessoas` : people.map((p) => p.name).join(' e ');
+      const verb = people.length > 1 ? 'estão' : 'está';
+      bubble.querySelector('.activity-text').textContent = `${names} ${verb} ${kind === 'recording' ? 'gravando áudio' : 'digitando'}`;
+      row.append(avatars, bubble);
+      return row;
+    }));
+  }
+
+  function updateSendButton() {
+    const hasText = $('message-input').value !== '';
+    const button = $('send-button');
+    button.querySelector('use').setAttribute('href', hasText ? '#i-send' : '#i-mic');
+    button.setAttribute('aria-label', hasText ? 'Enviar mensagem' : 'Gravar áudio');
   }
 
   async function sendTextMessage(event) {
@@ -1620,110 +1668,157 @@
     submit.disabled = true;
     try {
       await post('/api/messages', { content, reply_to: state.replyTo });
-      input.value = ''; input.style.height = 'auto'; typingLength = 0; clearReply();
+      input.value = ''; input.style.height = 'auto'; typingLength = 0; clearReply(); updateSendButton();
       await fetchMessages(false);
     } catch (error) { toast(error.message, 'error'); }
     finally { submit.disabled = false; input.focus(); }
   }
 
-  $('record-button').addEventListener('click', beginRecording);
-  $('record-cancel').addEventListener('click', cancelRecording);
-  $('record-stop').addEventListener('click', stopRecording);
-  $('record-discard').addEventListener('click', discardRecording);
+  // Com a caixa vazia o botão grava; com texto, envia.
+  $('send-button').addEventListener('click', (event) => {
+    if ($('message-input').value !== '') return;
+    event.preventDefault();
+    beginRecording();
+  });
+  $('record-delete').addEventListener('click', cancelRecording);
+  $('record-pause').addEventListener('click', togglePause);
   $('record-send').addEventListener('click', sendRecordedAudio);
 
+  for (let i = 0; i < 36; i++) $('record-wave').append(document.createElement('i'));
+
   async function beginRecording() {
+    if (state.rec || state.recStarting) return;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       toast('Gravação de áudio não disponível neste navegador.', 'error'); return;
     }
+    state.recStarting = true;
+    const session = state.session;
+    let stream = null;
     try {
       // A gravação tem uma captura própria: mutar o microfone da chamada não silencia o áudio gravado.
-      state.recordingStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
-    } catch (_) { toast('Libere o microfone para gravar.', 'error'); return; }
-    const mime = ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
-    try {
-      state.recorderChunks = [];
-      state.discardRecording = false;
-      state.recordingStartedAt = Date.now();
-      state.recorder = new MediaRecorder(state.recordingStream, mime ? { mimeType: mime } : undefined);
-      state.recorderMime = mime || 'audio/webm';
-      state.recorder.ondataavailable = (event) => { if (event.data?.size) state.recorderChunks.push(event.data); };
-      state.recorder.onstop = handleRecordingStopped;
-      $('recording-live').hidden = false;
-      $('recording-preview').hidden = true;
-      $('recording-modal').hidden = false;
-      state.recorder.start(250);
-      updateRecordingClock();
-      state.recorderTimer = setInterval(updateRecordingClock, 250);
-    } catch (_) {
-      state.recordingStream?.getTracks().forEach((track) => track.stop());
-      state.recordingStream = null;
-      toast('Não foi possível iniciar a gravação.', 'error');
+      stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
+      if (!state.active || session !== state.session) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const mime = ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const rec = { recorder, stream, chunks: [], mime: mime || 'audio/webm', elapsed: 0, since: Date.now(), levels: new Array(36).fill(0), sending: false };
+      rec.done = new Promise((resolve) => { recorder.onstop = resolve; });
+      recorder.ondataavailable = (event) => { if (event.data?.size) rec.chunks.push(event.data); };
+      recorder.start(250);
+      state.rec = rec;
+      const context = await ensureAudioContext();
+      if (context && state.rec === rec) {
+        rec.source = context.createMediaStreamSource(stream);
+        rec.analyser = context.createAnalyser();
+        rec.analyser.fftSize = 256;
+        rec.source.connect(rec.analyser);
+      }
+      if (state.rec !== rec) return;
+      $('message-form').hidden = true;
+      $('record-panel').hidden = false;
+      rec.timer = setInterval(() => tickRecording(rec), 100);
+      updatePauseButton();
+      tickRecording(rec);
+    } catch (error) {
+      stream?.getTracks().forEach((t) => t.stop());
+      toast(stream ? 'Não foi possível iniciar a gravação.' : microphoneError(error), 'error');
+    } finally { state.recStarting = false; }
+  }
+
+  function recordedSeconds(rec) {
+    return Math.min(MAX_RECORD_SECONDS, (rec.elapsed + (rec.since ? Date.now() - rec.since : 0)) / 1000);
+  }
+
+  function tickRecording(rec) {
+    const seconds = recordedSeconds(rec);
+    $('recording-time').textContent = formatDuration(seconds);
+    if (rec.since && rec.recorder.state === 'recording') {
+      let level = 0;
+      if (rec.analyser) {
+        const samples = new Uint8Array(rec.analyser.fftSize);
+        rec.analyser.getByteTimeDomainData(samples);
+        level = Math.min(1, Math.max(...samples.map((v) => Math.abs(v - 128))) / 64);
+      }
+      rec.levels.push(level);
+      rec.levels.shift();
+      if (Date.now() - (rec.sentAt || 0) > 900) { rec.sentAt = Date.now(); sendRecordingState(true); }
+      if (seconds >= MAX_RECORD_SECONDS) { pauseRecording(rec); toast('Limite de 1 minuto. Envie ou apague.'); }
+    } else if (rec.since) {
+      pauseRecording(rec); // o microfone foi desconectado
     }
+    [...$('record-wave').children].forEach((bar, i) => { bar.style.height = `${3 + rec.levels[i] * 21}px`; });
   }
 
-  function releaseRecordingStream() {
-    state.recordingStream?.getTracks().forEach((track) => track.stop());
-    state.recordingStream = null;
+  function sendRecordingState(recording) {
+    typingQueue = typingQueue.then(() => post('/api/typing', { typing: false, recording })).catch(() => {});
   }
 
-  function updateRecordingClock() {
-    const elapsed = Math.min(MAX_RECORD_SECONDS, (Date.now() - state.recordingStartedAt) / 1000);
-    $('recording-time').textContent = `${formatDuration(elapsed)} / 1:00`;
-    if (elapsed >= MAX_RECORD_SECONDS) stopRecording();
+  function pauseRecording(rec) {
+    rec.elapsed = recordedSeconds(rec) * 1000;
+    rec.since = 0;
+    if (rec.recorder.state === 'recording') rec.recorder.pause();
+    sendRecordingState(false);
+    updatePauseButton();
   }
 
-  function stopRecording() {
-    if (state.recorder && state.recorder.state !== 'inactive') state.recorder.stop();
-    if (state.recorderTimer) clearInterval(state.recorderTimer);
-    state.recorderTimer = null;
+  function togglePause() {
+    const rec = state.rec;
+    if (!rec) return;
+    if (rec.since) return pauseRecording(rec);
+    if (rec.recorder.state !== 'paused' || recordedSeconds(rec) >= MAX_RECORD_SECONDS) return;
+    rec.recorder.resume();
+    rec.since = Date.now();
+    rec.sentAt = 0;
+    updatePauseButton();
+  }
+
+  function updatePauseButton() {
+    const rec = state.rec;
+    if (!rec) return;
+    const paused = !rec.since;
+    const button = $('record-pause');
+    button.querySelector('use').setAttribute('href', paused ? '#i-play' : '#i-pause');
+    button.querySelector('span').textContent = paused ? 'Continuar' : 'Pausar';
+    button.setAttribute('aria-label', paused ? 'Continuar gravação' : 'Pausar gravação');
+    button.disabled = paused && (rec.recorder.state !== 'paused' || recordedSeconds(rec) >= MAX_RECORD_SECONDS);
+  }
+
+  function stopCapture(rec) {
+    clearInterval(rec.timer);
+    if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+    rec.stream.getTracks().forEach((t) => t.stop());
+    try { rec.source?.disconnect(); } catch (_) {}
   }
 
   function cancelRecording() {
-    state.discardRecording = true;
-    stopRecording();
-    $('recording-modal').hidden = true;
-    state.recorder = null;
-    state.recordingBlob = null;
-    releaseRecordingStream();
-  }
-
-  function handleRecordingStopped() {
-    if (state.recorderTimer) clearInterval(state.recorderTimer);
-    state.recorderTimer = null;
-    state.recordingDuration = Math.min(MAX_RECORD_SECONDS, (Date.now() - state.recordingStartedAt) / 1000);
-    releaseRecordingStream();
-    if (state.discardRecording) return;
-    state.recordingBlob = new Blob(state.recorderChunks, { type: state.recorderMime });
-    const url = URL.createObjectURL(state.recordingBlob);
-    $('audio-preview').src = url;
-    $('recording-live').hidden = true;
-    $('recording-preview').hidden = false;
-  }
-
-  function discardRecording() {
-    $('audio-preview').pause();
-    if ($('audio-preview').src.startsWith('blob:')) URL.revokeObjectURL($('audio-preview').src);
-    $('audio-preview').removeAttribute('src');
-    $('recording-modal').hidden = true;
-    state.recordingBlob = null;
-    state.recorder = null;
-    state.recorderChunks = [];
+    const rec = state.rec;
+    if (!rec) return;
+    state.rec = null;
+    stopCapture(rec);
+    if (state.active) sendRecordingState(false);
+    $('record-panel').hidden = true;
+    $('message-form').hidden = false;
   }
 
   async function sendRecordedAudio() {
-    if (!state.recordingBlob) return;
-    const button = $('record-send'); button.disabled = true;
-    const mime = state.recordingBlob.type.split(';')[0] || state.recorderMime.split(';')[0] || 'audio/webm';
+    const rec = state.rec;
+    if (!rec || rec.sending) return;
+    rec.sending = true;
+    $('record-send').disabled = true;
+    if (rec.since) pauseRecording(rec);
+    stopCapture(rec);
+    $('record-pause').disabled = true;
     try {
-      await rawPost('/api/audio', state.recordingBlob, {
-        'Content-Type': mime,
-        'X-Audio-Duration': String(state.recordingDuration),
+      await rec.done;
+      if (state.rec !== rec) return;
+      const blob = new Blob(rec.chunks, { type: rec.mime });
+      await rawPost('/api/audio', blob, {
+        'Content-Type': rec.mime.split(';')[0],
+        'X-Audio-Duration': String(recordedSeconds(rec)),
         'X-Reply-To': state.replyTo || '',
       });
-      discardRecording(); clearReply(); await fetchMessages(false);
+      cancelRecording(); clearReply(); await fetchMessages(false);
     } catch (error) { toast(error.message, 'error'); }
-    finally { button.disabled = false; }
+    finally { rec.sending = false; $('record-send').disabled = false; }
   }
 
   $('logout-button').addEventListener('click', async () => {
@@ -1860,4 +1955,65 @@
     $('entry-error').textContent = error.message || 'Não foi possível abrir a sala.';
     setEntryMode('login');
   }).finally(hideAppLoading);
+})();
+
+// Refração do vidro na barra de controles e no alternador (só navegadores Chromium; os demais ficam com o desfoque)
+(() => {
+  const alvos = [...document.querySelectorAll('.control-dock, .entry-thumb')];
+  if (!window.ResizeObserver || !/Chrome\//.test(navigator.userAgent)) return;
+
+  function mapa(w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const r = Math.min(w, h) / 2;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + .5 - w / 2;
+        const py = y + .5 - h / 2;
+        const qx = Math.abs(px) - (w / 2 - r);
+        const qy = Math.abs(py) - (h / 2 - r);
+        const dentro = r - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0);
+        let nx = 0;
+        let ny = 0;
+        if (qx > 0 && qy > 0) {
+          const d = Math.hypot(qx, qy);
+          nx = qx / d;
+          ny = qy / d;
+        } else if (qx > qy) nx = 1;
+        else ny = 1;
+        const forca = Math.pow(Math.max(0, 1 - Math.max(dentro, 0) / r), 2);
+        const i = (y * w + x) * 4;
+        img.data[i] = 128 - nx * Math.sign(px) * forca * 127;
+        img.data[i + 1] = 128 - ny * Math.sign(py) * forca * 127;
+        img.data[i + 2] = 128;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL();
+  }
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0';
+  document.body.appendChild(svg);
+
+  // Recria o filtro quando o elemento aparece ou muda de tamanho
+  alvos.forEach((alvo, n) => {
+    const filtro = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.appendChild(filtro);
+    new ResizeObserver(() => {
+      const w = alvo.offsetWidth;
+      const h = alvo.offsetHeight;
+      if (!w || !h) return;
+      filtro.innerHTML = `<filter id="vidro-${n}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feImage href="${mapa(w, h)}" x="0" y="0" width="${w}" height="${h}" result="mapa"/>
+        <feDisplacementMap in="SourceGraphic" in2="mapa" scale="${h * .8}" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>`;
+      alvo.style.backdropFilter = `url(#vidro-${n}) blur(${alvo.classList.contains('entry-thumb') ? 1 : 3}px) saturate(180%)`;
+    }).observe(alvo);
+  });
 })();
