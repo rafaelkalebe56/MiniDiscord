@@ -32,6 +32,11 @@
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></symbol>
     <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M10.8 7.5v6.6M7.5 10.8h6.6"/></symbol>
     <symbol id="i-leave" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-kick" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><path d="M15 11h7m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><circle cx="17.5" cy="9" r="4.5"/><path d="m14.5 12 6-6"/></symbol>
+    <symbol id="i-mute-all" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-unmute-all" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/><path d="M2.5 7v5M21.5 7v5"/></symbol>
+    <symbol id="i-owner" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.500 3.500 9 8 11 4.500-2 8-5.500 8-11V5Z"/><path d="m8 14-.5-6 2.700 2L12 7l1.800 3 2.700-2-.5 6Z"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11"/></symbol>
   </svg>
 
@@ -136,6 +141,7 @@
         <button id="share-button" class="dock-button desktop-only" aria-label="Compartilhar tela" title="Compartilhar tela"><svg><use href="#i-monitor"/></svg><span>Tela</span></button>
         <button id="settings-button" class="dock-button" aria-label="Configurações" title="Configurações"><svg><use href="#i-settings"/></svg><span>Ajustes</span></button>
         <button id="chat-button" class="dock-button mobile-only" aria-label="Abrir conversa" title="Conversa"><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-badge" class="unread-badge" hidden></b></button>
+        <button id="owner-button" class="dock-button" aria-label="Painel do dono" title="Painel do dono" hidden><svg><use href="#i-owner"/></svg><span>Dono</span></button>
         <button id="leave-button" class="dock-button leave" aria-label="Sair da chamada" title="Sair da chamada"><svg><use href="#i-leave"/></svg><span>Sair</span></button>
       </nav>
     </section>
@@ -150,6 +156,8 @@
   <div id="user-menu" class="context-menu user-menu glass-panel" hidden>
     <strong id="user-menu-name"></strong>
     <button id="user-mute" type="button"><svg><use href="#i-volume"/></svg><span>Silenciar</span></button>
+    <button id="user-kick" class="danger" type="button" hidden><svg><use href="#i-kick"/></svg><span>Kick</span></button>
+    <button id="user-ban" class="danger" type="button" hidden><svg><use href="#i-ban"/></svg><span>Banir</span></button>
     <label class="user-volume"><span>Volume <output id="user-volume-value">100%</output></span><input id="user-volume" type="range" min="0" max="100" step="5" value="100"></label>
   </div>
 
@@ -179,6 +187,28 @@
       <strong id="arrival-name"></strong>
       <span id="arrival-text">entrou na chamada</span>
     </div>
+  </div>
+
+  <div id="owner-panel" class="owner-layer" hidden>
+    <section class="owner-box glass-panel" role="dialog" aria-label="Painel do dono">
+      <h2>Painel do dono</h2>
+      <button id="mute-all" type="button"><svg><use href="#i-mute-all"/></svg><span>Silenciar para todos</span></button>
+      <h3>Banidos</h3>
+      <ul id="ban-list"></ul>
+      <button id="owner-close" type="button">Fechar</button>
+    </section>
+  </div>
+  <div id="ask-screen" class="owner-layer top" hidden>
+    <section class="owner-box glass-panel" role="alertdialog" aria-labelledby="ask-title">
+      <h2 id="ask-title"></h2><p id="ask-text"></p><div id="ask-buttons"></div>
+    </section>
+  </div>
+  <div id="blocked-screen" class="owner-layer top solid" hidden>
+    <section class="owner-box">
+      <svg class="blocked-svg"><use id="blocked-icon" href="#i-ban"/></svg>
+      <h2 id="blocked-title"></h2><p id="blocked-text"></p>
+      <button id="blocked-button" type="button"></button>
+    </section>
   </div>
 
   <div id="toast-region" class="toast-region" aria-live="polite"></div>

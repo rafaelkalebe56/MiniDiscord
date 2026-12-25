@@ -34,6 +34,12 @@
       options.body = JSON.stringify(options.json);
       delete options.json;
     }
+    let device = localStorage.getItem('minidiscord-device');
+    if (!device) {
+      device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('minidiscord-device', device);
+    }
+    headers.set('X-Device', device);
     const response = await fetch(path, { ...options, headers, cache: 'no-store' });
     const type = response.headers.get('content-type') || '';
     let body;
@@ -41,6 +47,7 @@
     else body = await response.text();
     if (!response.ok) {
       const message = body && typeof body === 'object' ? body.error || 'Não foi possível concluir.' : 'Não foi possível concluir.';
+      if (response.status === 423 || (response.status === 403 && message.startsWith('Sua conta foi banida'))) showBlocked(response.status === 403, message);
       throw new ApiError(message, response.status);
     }
     return body;
@@ -538,6 +545,7 @@
     const person = state.people.get(userId);
     if (!person || userId === state.me.id) return;
     menuUserId = userId;
+    $('user-kick').hidden = $('user-ban').hidden = !state.me.owner || Boolean(person.owner);
     $('context-menu').hidden = true;
     const menu = $('user-menu');
     $('user-menu-name').textContent = person.name;
@@ -611,6 +619,104 @@
     renderShares();
   }
 
+  function showBlocked(banned, message) {
+    if (!$('blocked-screen').hidden) return;
+    state.active = false;
+    state.session += 1;
+    stopOwnerArrival();
+    clearCall();
+    state.micStream?.getTracks().forEach((track) => track.stop());
+    state.screenStream?.getTracks().forEach((track) => track.stop());
+    if (banned) { state.token = ''; localStorage.removeItem(TOKEN_KEY); }
+    $('blocked-icon').setAttribute('href', banned ? '#i-ban' : '#i-kick');
+    $('blocked-title').textContent = banned ? 'Conta banida' : 'Você saiu da chamada';
+    $('blocked-text').textContent = message;
+    $('blocked-button').textContent = banned ? 'Voltar ao início' : 'Entrar novamente';
+    $('blocked-screen').hidden = false;
+  }
+  $('blocked-button').addEventListener('click', () => window.location.reload());
+
+  async function applyForceMute(on) {
+    state.forceMute = on && !state.me.owner;
+    if (!state.forceMute) return;
+    const tracks = state.micStream?.getAudioTracks() || [];
+    if (state.micMuted && !tracks.some((track) => track.enabled)) return;
+    state.micMuted = true;
+    tracks.forEach((track) => { track.enabled = false; });
+    updateDock();
+    toast('O dono silenciou os microfones.');
+    await post('/api/presence', { mic_muted: true, sharing: Boolean(state.screenStream) }).catch(() => {});
+  }
+
+  function askOwner(title, text, options) {
+    $('ask-title').textContent = title;
+    $('ask-text').textContent = text;
+    return new Promise((resolve) => {
+      const done = (value) => { $('ask-screen').hidden = true; resolve(value); };
+      $('ask-buttons').replaceChildren(...[...options, ['Cancelar', null]].map(([label, value]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        if (value !== null) button.className = 'danger';
+        button.addEventListener('click', () => done(value));
+        return button;
+      }));
+      $('ask-screen').hidden = false;
+    });
+  }
+
+  async function ownerAction(action, userId, name) {
+    const choice = action === 'kick'
+      ? await askOwner(`Tirar ${name} da chamada?`, 'A pessoa pode voltar quando quiser.', [['Sim, tirar', 'yes']])
+      : await askOwner(`Banir ${name}?`, 'Deseja bloquear a criação de outras contas dessa pessoa? O bloqueio usa o aparelho e a rede.', [['Banir e bloquear novas contas', 'block'], ['Só banir esta conta', 'only']]);
+    if (!choice) return;
+    try {
+      await post(`/api/admin/${action}`, { user_id: userId, block_new: choice === 'block' });
+      toast(action === 'kick' ? `${name} foi removido da chamada.` : `${name} foi banido.`);
+    } catch (error) { toast(error.message, 'error'); }
+  }
+  for (const action of ['kick', 'ban']) {
+    $(`user-${action}`).addEventListener('click', () => {
+      const person = state.people.get(menuUserId);
+      closeUserMenu();
+      if (person) ownerAction(action, person.id, person.name);
+    });
+  }
+
+  async function renderOwnerPanel() {
+    try {
+      const data = await get('/api/admin/bans');
+      $('mute-all').dataset.on = data.force_mute ? '1' : '';
+      $('mute-all').querySelector('use').setAttribute('href', data.force_mute ? '#i-unmute-all' : '#i-mute-all');
+      $('mute-all').querySelector('span').textContent = data.force_mute ? 'Liberar microfones' : 'Silenciar para todos';
+      const rows = data.bans.map((ban) => {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = ban.block_new ? `${ban.name} (novas contas bloqueadas)` : ban.name;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Desbanir';
+        button.addEventListener('click', async () => {
+          if (!await askOwner(`Desbanir ${ban.name}?`, 'A conta volta a poder entrar.', [['Sim, desbanir', 'yes']])) return;
+          await post('/api/admin/unban', { user_id: ban.id }).catch((error) => toast(error.message, 'error'));
+          renderOwnerPanel();
+        });
+        row.append(label, button);
+        return row;
+      });
+      if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Ninguém banido.' }));
+      $('ban-list').replaceChildren(...rows);
+    } catch (error) { toast(error.message, 'error'); }
+  }
+  $('owner-button').addEventListener('click', () => { $('owner-panel').hidden = false; renderOwnerPanel(); });
+  $('owner-close').addEventListener('click', () => { $('owner-panel').hidden = true; });
+  $('mute-all').addEventListener('click', async () => {
+    const on = !$('mute-all').dataset.on;
+    if (on && !await askOwner('Silenciar todos?', 'Ninguém reativa o microfone até você liberar.', [['Sim, silenciar', 'yes']])) return;
+    await post('/api/admin/mute', { on }).catch((error) => toast(error.message, 'error'));
+    renderOwnerPanel();
+  });
+
   async function syncOnce() {
     if (!state.active || state.syncing) return;
     state.syncing = true;
@@ -622,6 +728,8 @@
       state.syncFailures = 0;
       state.eventCursor = data.event_cursor || state.eventCursor;
       state.signalCursor = data.signal_cursor || state.signalCursor;
+      $('owner-button').hidden = !state.me.owner;
+      await applyForceMute(Boolean(data.force_mute));
       updatePeople(data.people || []);
       for (const event of data.events || []) handleEvent(event);
       for (const item of data.signals || []) {
@@ -1117,6 +1225,7 @@
   }
 
   $('mic-button').addEventListener('click', async () => {
+    if (state.forceMute) { toast('O dono silenciou os microfones.'); return; }
     const liveTrack = state.micStream?.getAudioTracks().find((track) => track.readyState === 'live');
     if (!liveTrack) {
       await startMicrophone();

@@ -419,3 +419,16 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
   .arrival-canvas { display: none; }
   .arrival-center { opacity: 1; }
 }
+/* Controles do dono */
+.owner-layer { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 16px; background: rgba(4,3,12,.75); }
+.owner-layer.top { z-index: 120; }
+.owner-layer.solid { background: #0b0a16; }
+.owner-box { width: min(380px, 100%); max-height: 85vh; overflow: auto; padding: 20px; border-radius: 18px; text-align: center; display: grid; gap: 10px; }
+.owner-box h2, .owner-box h3, .owner-box p { margin: 0; }
+.owner-box button { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: inherit; font: inherit; cursor: pointer; }
+.owner-box svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; vertical-align: middle; margin-right: 6px; }
+.owner-box .blocked-svg { width: 72px; height: 72px; margin: auto; color: #ff9aa2; }
+#ask-buttons { display: grid; gap: 8px; }
+.owner-box button.danger, .user-menu button.danger { color: #ff9aa2; }
+#ban-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#ban-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; overflow-wrap: anywhere; }
