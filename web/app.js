@@ -208,7 +208,6 @@
     const modeInput = document.querySelector(`input[name="audio-mode"][value="${state.audioMode}"]`);
     if (modeInput) modeInput.checked = true;
     hideAppLoading();
-    // Não bloqueie a entrada na sala enquanto o navegador aguarda a permissão do microfone.
     startMicrophone();
     await fetchMessages(true);
     beginLoops();
@@ -271,7 +270,6 @@
 
   let noiseKit = null;
 
-  // Um contexto próprio em 48 kHz, a taxa que o RNNoise espera.
   async function loadNoiseKit() {
     const context = new AudioContext({ sampleRate: 48000 });
     try {
@@ -296,7 +294,6 @@
     source.connect(denoise).connect(gate).connect(output);
     const track = output.stream.getAudioTracks()[0];
     const stop = track.stop.bind(track);
-    // Parar a faixa filtrada também desliga o microfone de verdade.
     track.stop = () => {
       stop();
       raw.getTracks().forEach((item) => item.stop());
@@ -318,7 +315,6 @@
     try {
       noiseKit ||= loadNoiseKit();
       const kit = await noiseKit;
-      // Sem um toque na tela o contexto pode não iniciar; nesse caso usa o filtro do navegador.
       await Promise.race([kit.context.resume(), new Promise((resolve) => window.setTimeout(resolve, 600))]);
       if (kit.context.state !== 'running') throw new Error('Filtro de ruído suspenso.');
       raw = await navigator.mediaDevices.getUserMedia({ audio: { ...plain, noiseSuppression: false } });
@@ -425,6 +421,31 @@
     if (node) node.classList.toggle('is-speaking', speaking);
   }
 
+  const screenAudios = new Map();
+
+  function addScreenAudio(peer) {
+    const track = state.screenStream?.getAudioTracks()[0];
+    if (!track || peer.screenAudioSender) return;
+    peer.screenAudioSender = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [state.screenStream] }).sender;
+  }
+
+  function stopScreenAudio(userId) {
+    screenAudios.get(userId)?.remove();
+    screenAudios.delete(userId);
+  }
+
+  function playScreenAudio(userId, track) {
+    stopScreenAudio(userId);
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    audio.muted = state.audioMuted;
+    audio.srcObject = new MediaStream([track]);
+    document.body.append(audio);
+    screenAudios.set(userId, audio);
+    track.addEventListener('ended', () => stopScreenAudio(userId), { once: true });
+    audio.play().catch(() => {});
+  }
+
   async function createPeer(userId) {
     if (state.peers.has(userId) || userId === state.me.id) return state.peers.get(userId);
     const pc = new RTCPeerConnection({ iceServers: state.iceServers });
@@ -433,8 +454,6 @@
       signalQueue: Promise.resolve(), audioEl: null, pendingCandidates: [] };
     state.peers.set(userId, peer);
 
-    // Registre os eventos antes de adicionar transceivers/faixas, para não perder
-    // o primeiro evento negotiationneeded em conexões recém-criadas.
     pc.onicecandidate = (event) => {
       if (event.candidate) sendSignal(userId, { candidate: event.candidate.toJSON() });
     };
@@ -447,7 +466,10 @@
         console.warn('Negociação WebRTC:', error);
       } finally { peer.makingOffer = false; }
     };
-    pc.ontrack = (event) => handleRemoteTrack(userId, event);
+    pc.ontrack = (event) => {
+      if (event.track.kind === 'audio' && event.streams.length) playScreenAudio(userId, event.track);
+      else handleRemoteTrack(userId, event);
+    };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') {
         try { pc.restartIce(); } catch (_) {}
@@ -466,6 +488,7 @@
     if (screenTrack && !peer.screenSender) {
       peer.screenSender = pc.getSenders().find((sender) => sender.track === screenTrack)
         || pc.addTrack(screenTrack, state.screenStream);
+      addScreenAudio(peer);
     }
     return peer;
   }
@@ -579,7 +602,6 @@
     }
   }
 
-  // Silenciar e volume valem só neste navegador.
   function userAudio(userId) {
     try {
       const saved = JSON.parse(localStorage.getItem(VOLUME_KEY) || '{}')[userId];
@@ -600,6 +622,8 @@
   }
 
   function applyUserAudio(userId, audio = state.audioElements.get(userId)) {
+    const shared = screenAudios.get(userId);
+    if (shared) shared.muted = state.audioMuted;
     const setting = userAudio(userId);
     state.participantNodes.get(userId)?.classList.toggle('locally-muted', setting.muted);
     if (!audio) return;
@@ -659,7 +683,6 @@
     });
     node.addEventListener('pointerup', cancel);
     node.addEventListener('pointercancel', cancel);
-    // Segurar não deve contar também como toque (abriria a tela compartilhada).
     node.addEventListener('click', (event) => {
       if (held) { event.stopImmediatePropagation(); event.preventDefault(); held = false; }
     }, true);
@@ -866,7 +889,6 @@
     state.messageTimer = createTicker(() => fetchMessages(false), 1700);
   }
 
-  // O relógio roda em um Worker porque o navegador atrasa timers de guias em segundo plano.
   function createTicker(callback, ms) {
     try {
       const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms});`], { type: 'text/javascript' }));
@@ -891,6 +913,7 @@
     if (menuUserId === id) closeUserMenu();
     state.peers.get(id)?.pc.close();
     state.peers.delete(id);
+    stopScreenAudio(id);
     state.audioElements.get(id)?.remove();
     state.audioElements.delete(id);
     state.voiceMeters.delete(id);
@@ -1030,7 +1053,6 @@
     state.people = incoming;
     renderTyping();
     for (const person of list) {
-      // Quem entrou de novo precisa de uma conexão WebRTC nova.
       const known = state.peers.get(person.id);
       if (known && known.conn && known.conn !== person.conn) dropPeer(person.id);
       let node = state.participantNodes.get(person.id);
@@ -1290,7 +1312,7 @@
       const modestDevice = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
       const maxWidth = modestDevice ? 1280 : 1920;
       const maxHeight = modestDevice ? 720 : 1080;
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: maxWidth }, height: { max: maxHeight }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: maxWidth }, height: { max: maxHeight }, frameRate: { ideal: 30, max: 30 } }, audio: true });
     } catch (error) {
       if (error.name !== 'NotAllowedError') toast('Não foi possível iniciar o compartilhamento da tela.', 'error');
       return;
@@ -1309,6 +1331,7 @@
       try { peer.screenSender = peer.pc.getSenders().find((sender) => sender.track === track)
         || peer.pc.addTrack(track, stream); }
       catch (error) { console.warn(`Não foi possível compartilhar a tela com ${id}:`, error); }
+      addScreenAudio(peer);
     }
     $('share-button').classList.add('shared');
     $('share-button').querySelector('span').textContent = 'Parar tela';
@@ -1328,6 +1351,10 @@
       if (peer.screenSender) {
         try { peer.pc.removeTrack(peer.screenSender); } catch (_) {}
         peer.screenSender = null;
+      }
+      if (peer.screenAudioSender) {
+        try { peer.pc.removeTrack(peer.screenAudioSender); } catch (_) {}
+        peer.screenAudioSender = null;
       }
     }
     state.shares.delete(state.me.id);
@@ -1469,7 +1496,6 @@
     const later = (ms, fn) => run.timers.push(window.setTimeout(fn, ms));
     later(8000, stopOwnerArrival);
     if (document.visibilityState === 'visible') showOwnerArrival(run, later);
-    // O som também é tentado com a aba em segundo plano.
     const context = await ensureAudioContext();
     if (context && arrivalRun === run) playPortalSound(context, run);
   }
@@ -1625,7 +1651,6 @@
         state.messages = data.messages || [];
         changed = true;
       } else if (data.messages?.length) {
-        // Duas buscas simultâneas podem trazer a mesma mensagem.
         const known = new Set(state.messages.map((message) => message.id));
         const fresh = data.messages.filter((message) => !known.has(message.id));
         state.messages.push(...fresh);
@@ -1642,7 +1667,6 @@
     } catch (_) {}
   }
 
-  // Selo de mensagens não lidas e um toque curto a cada mensagem de outra pessoa.
   const unread = new Set();
 
   function chatIsVisible() {
@@ -1950,7 +1974,6 @@
     event.target.style.height = `${Math.min(event.target.scrollHeight, 115)}px`;
   });
 
-  // "Digitando": avisa enquanto entram letras e para após 2 s, ao enviar ou ao apagar tudo.
   let typingTimer = null;
   let typingSentAt = 0;
   let typingLength = 0;
@@ -1981,7 +2004,6 @@
     typingTimer = setTimeout(stopTyping, 2000);
   }
 
-  // Avatares acima da caixa de texto: quem está digitando e quem está gravando.
   let activityKey = '';
 
   function renderTyping() {
@@ -1991,7 +2013,6 @@
       ['typing', others.filter((person) => person.typing && !person.recording)],
     ].filter(([, people]) => people.length);
     const photo = (id) => state.participantNodes.get(id)?.querySelector('.avatar-image');
-    // Só redesenha quando algo muda, para a animação não recomeçar a cada sincronização.
     const key = JSON.stringify(groups.map(([kind, people]) => [kind, people.map((p) => [p.id, p.name, photo(p.id)?.src])]));
     if (key === activityKey) return;
     activityKey = key;
@@ -2050,7 +2071,6 @@
     finally { submit.disabled = false; input.focus(); }
   }
 
-  // Com a caixa vazia o botão grava; com texto, envia.
   $('send-button').addEventListener('click', (event) => {
     if ($('message-input').value !== '') return;
     event.preventDefault();
@@ -2071,7 +2091,6 @@
     const session = state.session;
     let stream = null;
     try {
-      // A gravação tem uma captura própria: mutar o microfone da chamada não silencia o áudio gravado.
       stream = await openMicrophone();
       if (!state.active || session !== state.session) { stream.getTracks().forEach((t) => t.stop()); return; }
       const mime = ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
@@ -2119,7 +2138,7 @@
       if (Date.now() - (rec.sentAt || 0) > 900) { rec.sentAt = Date.now(); sendRecordingState(true); }
       if (seconds >= MAX_RECORD_SECONDS) { pauseRecording(rec); toast('Limite de 1 minuto. Envie ou apague.'); }
     } else if (rec.since) {
-      pauseRecording(rec); // o microfone foi desconectado
+      pauseRecording(rec); 
     }
     [...$('record-wave').children].forEach((bar, i) => { bar.style.height = `${3 + rec.levels[i] * 21}px`; });
   }
@@ -2334,7 +2353,6 @@
   }).finally(hideAppLoading);
 })();
 
-// Refração do vidro na barra de controles e no alternador (só navegadores Chromium; os demais ficam com o desfoque)
 (() => {
   const alvos = [...document.querySelectorAll('.control-dock, .entry-thumb')];
   if (!window.ResizeObserver || !/Chrome\//.test(navigator.userAgent)) return;
@@ -2378,7 +2396,6 @@
   svg.style.cssText = 'position:absolute;width:0;height:0';
   document.body.appendChild(svg);
 
-  // Recria o filtro quando o elemento aparece ou muda de tamanho
   alvos.forEach((alvo, n) => {
     const filtro = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.appendChild(filtro);

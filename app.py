@@ -248,7 +248,6 @@ def origins(handler: "App") -> list[tuple[str, str]]:
     if re.fullmatch(r"[A-Za-z0-9-]{16,64}", device):
         found.append(("device", device))
     address = handler.headers.get("CF-Connecting-IP", "")[:64] or handler.client_address[0]
-    # O endereço local é o do próprio túnel: bloquear por ele barraria todo mundo.
     if address not in ("127.0.0.1", "::1"):
         found.append(("ip", address))
     return found
@@ -390,7 +389,6 @@ def maintenance_loop() -> None:
         try:
             cleanup_if_due()
         except Exception as exc:
-            # Mantém o servidor disponível sem interromper as sessões.
             print(f"[Mini Discord] Manutenção: {type(exc).__name__}", flush=True)
 
 
@@ -419,7 +417,6 @@ class App(BaseHTTPRequestHandler):
     server_version = "MiniDiscord/1.0"
 
     def log_message(self, fmt: str, *args) -> None:
-        # Acesso HTTP não gera spam no Termux; erros importantes são impressos explicitamente.
         return
 
     def _headers(self, content_type: str, length: int, status: int = 200) -> None:
@@ -864,7 +861,6 @@ class App(BaseHTTPRequestHandler):
                 already_active = bool(existing and existing["last_seen"] >= now - PRESENCE_TTL)
                 if not already_active and active_count(con, now) >= MAX_PEOPLE:
                     return self.send_json({"error": "A sala já está cheia (5/5)."}, 409)
-                # Não reaproveite ofertas/candidatos ICE da conexão anterior após uma nova entrada.
                 con.execute("DELETE FROM signals WHERE to_user=? OR from_user=?", (user["id"], user["id"]))
                 previous_event = con.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
                 con.execute("INSERT INTO live_presence(user_id,last_seen,mic_muted,sharing,conn) VALUES(?,?,0,0,?) "
@@ -1041,7 +1037,6 @@ class App(BaseHTTPRequestHandler):
             data = self.read_json(16_384)
             if data is None:
                 return
-            # O prazo é só uma garantia caso o aviso de parada não chegue.
             until = time.time() + 3 if data.get("typing") else 0
             if "recording" in data:
                 RECORDING_UNTIL[user["id"]] = time.time() + 3 if data.get("recording") else 0

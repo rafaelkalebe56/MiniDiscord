@@ -331,18 +331,15 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .user-volume { display: block; padding: 7px 10px 9px; font-size: 10px; color: #d5d6df; }
 .user-volume input { width: 100%; margin-top: 8px; }
 
-/* Vidro líquido na barra de controles */
 .control-dock.glass-panel { isolation: isolate; border: 0; border-radius: 999px; background: rgba(255,255,255,.08); -webkit-backdrop-filter: blur(10px) saturate(180%); backdrop-filter: blur(10px) saturate(180%); box-shadow: 0 10px 35px rgba(0,0,0,.45); }
 .control-dock.glass-panel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 1px 1px 1px rgba(255,255,255,.55), inset -1px -1px 1px rgba(255,255,255,.3), inset 0 0 18px rgba(255,255,255,.1); }
 .control-dock .dock-button { border-radius: 999px; }
 
-/* Caixa de texto com botão único (microfone / enviar) */
 .message-composer { display: flex; align-items: flex-end; gap: 8px; }
 .message-composer textarea { flex: 1; }
 .send-button { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(166,146,255,.3); border-radius: 50%; padding: 0; color: #ded7ff; background: rgba(137,117,220,.25); cursor: pointer; }
 .send-button svg { width: 17px; height: 17px; }
 
-/* Digitando / gravando, acima da caixa */
 .typing-indicator { display: flex; flex-direction: column; gap: 6px; margin: 0 14px 8px; }
 .activity { display: flex; align-items: flex-end; gap: 7px; animation: activity-pop .3s cubic-bezier(.34,1.56,.64,1) both; }
 .activity-avatars { display: flex; flex: 0 0 auto; }
@@ -360,7 +357,6 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 @keyframes dot-jump { 0%,60%,100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-5px); opacity: 1; } }
 @keyframes activity-pop { from { opacity: 0; transform: translateY(6px) scale(.92); } }
 
-/* Painel de gravação */
 .record-panel { margin: 0 13px 13px; padding: 12px; border: 1px solid rgba(255,255,255,.08); border-radius: 18px; background: #151515; display: flex; flex-direction: column; gap: 14px; }
 .record-top { display: flex; align-items: center; gap: 10px; }
 .record-top > span { min-width: 32px; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -372,7 +368,6 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .record-glass.danger { padding: 0; color: #ff9aa2; }
 .record-send { background: linear-gradient(100deg, #7663c9, #6457a9); color: #fff; }
 
-/* Alternador Entrar / Criar conta em vidro */
 .entry-tabs { position: relative; display: flex; margin-bottom: 26px; padding: 5px; border-radius: 999px; background: radial-gradient(60% 130% at 22% 50%, rgba(142,111,255,.45), transparent 70%), radial-gradient(60% 130% at 80% 50%, rgba(86,170,255,.28), transparent 70%), rgba(255,255,255,.05); box-shadow: inset 0 1px 3px rgba(0,0,0,.5); }
 .entry-tabs button { position: relative; z-index: 1; flex: 1; height: 40px; border: 0; border-radius: 999px; background: none; color: #9da2b1; font-size: 12px; font-weight: 650; cursor: pointer; transition: color .25s; }
 .entry-tabs button[aria-pressed="true"] { color: #fff; }
@@ -382,18 +377,15 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 @keyframes thumb-right { 45% { transform: scale(1.12, .9); } }
 @keyframes thumb-left { 45% { transform: scale(1.12, .9); } }
 
-/* Botões de remover foto e sair da conta */
 .soft-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; min-height: 32px; margin-top: 4px; padding: 7px 13px; border: 1px solid rgba(232,100,110,.28); border-radius: 999px; background: rgba(214,69,80,.14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); color: #ff9aa2; font-size: 11px; font-weight: 620; cursor: pointer; transition: background .16s, transform .16s; }
 .soft-button:hover { background: rgba(214,69,80,.24); }
 .soft-button:active { transform: scale(.96); }
 .soft-button svg { width: 14px; height: 14px; }
 .soft-button.wide { width: 100%; min-height: 42px; font-size: 12px; }
 
-/* Selo de mensagens não lidas */
 .control-dock .dock-button { position: relative; }
 .dock-button .unread-badge { position: absolute; top: 3px; left: calc(50% + 4px); min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 5px; border: 2px solid #141414; border-radius: 999px; background: #ff3b30; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; animation: activity-pop .3s cubic-bezier(.34,1.56,.64,1); }
 
-/* Entrada do dono */
 .owner-arrival { position: fixed; z-index: 100; inset: 0; pointer-events: none; display: grid; place-items: center; overflow: hidden; background: rgba(4,3,12,.93); animation: arrival-fundo 8s ease both; }
 .owner-arrival[hidden] { display: none; }
 .arrival-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -419,7 +411,6 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
   .arrival-canvas { display: none; }
   .arrival-center { opacity: 1; }
 }
-/* Controles do dono */
 .owner-layer { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 16px; background: rgba(4,3,12,.75); }
 .owner-layer.top { z-index: 120; }
 .owner-layer.solid { background: #0b0a16; }
