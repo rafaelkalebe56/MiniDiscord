@@ -441,3 +441,7 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .owner-avatar svg { margin: 0; }
 .owner-info { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .owner-info small { opacity: .7; font-size: 12px; }
+.owner-box button { display: flex; align-items: center; justify-content: center; }
+.owner-box button[hidden] { display: none; }
+.owner-box button svg, .owner-box summary svg { flex: none; }
+.owner-box #lock-room, .owner-box #entry-effect { justify-content: flex-start; padding: 0 12px; border-color: transparent; }
