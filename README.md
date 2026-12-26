@@ -21,6 +21,20 @@ No modo **Foco na voz**, o microfone usa RNNoise e um portão de ruído, e o can
 
 Os arquivos ficam em `web/rnnoise/` e vêm da biblioteca [@sapphi-red/web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor) 0.3.5 (licença MIT, em `web/rnnoise/LICENSE`).
 
+## App para Android
+
+No celular, para compartilhar a tela e ter uma experiência melhor, use o app.
+
+1. Abra as [ações de compilação](https://github.com/rafaelkalebe56/MiniDiscordApp/actions) (é preciso estar logado no GitHub).
+2. Escolha a compilação mais recente que deu certo (ícone verde).
+3. Vá até o final da página, em **Artifacts**, e baixe **MiniDiscord-APK**.
+4. Extraia o arquivo `.zip` e instale o APK que está dentro.
+
+O app se conecta ao mesmo servidor: basta colar o link da sala.
+
+- Repositório do app: [MiniDiscordApp](https://github.com/rafaelkalebe56/MiniDiscordApp)
+- Ações de compilação (o APK fica disponível aqui): [Actions](https://github.com/rafaelkalebe56/MiniDiscordApp/actions)
+
 ## Como rodar no seu Android
 
 Estes passos supõem que a pasta `MiniDiscord` está em **Downloads**.
