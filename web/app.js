@@ -47,7 +47,9 @@
     else body = await response.text();
     if (!response.ok) {
       const message = body && typeof body === 'object' ? body.error || 'Não foi possível concluir.' : 'Não foi possível concluir.';
-      if (response.status === 423 || (response.status === 403 && message.startsWith('Sua conta foi banida'))) showBlocked(response.status === 403, message);
+      if (response.status === 423) showBlocked(message.startsWith('A sala foi trancada') ? 'locked' : 'kick', message);
+      if (response.status === 403 && message.startsWith('Sua conta foi banida')) showBlocked('ban', message);
+      if (response.status === 401 && state.token && state.active) goToRegister();
       throw new ApiError(message, response.status);
     }
     return body;
@@ -106,6 +108,8 @@
         await enterRoom();
         return;
       } catch (error) {
+        if (error.status === 423 || (error.status === 403 && !$('blocked-screen').hidden)) return;
+        if (error.status === 401) sessionStorage.setItem('minidiscord-register', '1');
         if (error.status !== 401) $('entry-error').textContent = error.message;
         state.token = '';
         localStorage.removeItem(TOKEN_KEY);
@@ -113,7 +117,8 @@
     }
     try {
       const status = await get('/api/status');
-      setEntryMode(status.owner_setup_needed ? 'setup' : 'login');
+      setEntryMode(status.owner_setup_needed ? 'setup' : sessionStorage.getItem('minidiscord-register') ? 'register' : 'login');
+      sessionStorage.removeItem('minidiscord-register');
     } catch (error) {
       setEntryMode('login');
       $('entry-error').textContent = error.message;
@@ -545,7 +550,9 @@
     const person = state.people.get(userId);
     if (!person || userId === state.me.id) return;
     menuUserId = userId;
-    $('user-kick').hidden = $('user-ban').hidden = !state.me.owner || Boolean(person.owner);
+    $('user-force-mute').hidden = $('user-kick').hidden = $('user-ban').hidden = !state.me.owner || Boolean(person.owner);
+    $('user-force-mute').querySelector('span').textContent = person.force_muted ? 'Liberar microfone' : 'Silenciar para todos';
+    $('user-force-mute').querySelector('use').setAttribute('href', person.force_muted ? '#i-unmute-all' : '#i-mute-all');
     $('context-menu').hidden = true;
     const menu = $('user-menu');
     $('user-menu-name').textContent = person.name;
@@ -619,7 +626,15 @@
     renderShares();
   }
 
-  function showBlocked(banned, message) {
+  function goToRegister() {
+    state.active = false;
+    state.token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.setItem('minidiscord-register', '1');
+    window.location.reload();
+  }
+
+  function showBlocked(kind, message) {
     if (!$('blocked-screen').hidden) return;
     state.active = false;
     state.session += 1;
@@ -627,24 +642,32 @@
     clearCall();
     state.micStream?.getTracks().forEach((track) => track.stop());
     state.screenStream?.getTracks().forEach((track) => track.stop());
-    if (banned) { state.token = ''; localStorage.removeItem(TOKEN_KEY); }
-    $('blocked-icon').setAttribute('href', banned ? '#i-ban' : '#i-kick');
-    $('blocked-title').textContent = banned ? 'Conta banida' : 'Você saiu da chamada';
-    $('blocked-text').textContent = message;
-    $('blocked-button').textContent = banned ? 'Voltar ao início' : 'Entrar novamente';
+    if (kind === 'ban') { state.token = ''; localStorage.removeItem(TOKEN_KEY); }
+    const locked = kind === 'locked';
+    $('blocked-icon').setAttribute('href', { ban: '#i-ban', kick: '#i-kick', locked: '#i-lock-room' }[kind]);
+    $('blocked-title').textContent = locked ? message : kind === 'ban' ? 'Conta banida' : 'Você saiu da chamada';
+    $('blocked-text').textContent = locked ? 'Tente novamente mais tarde.' : message;
+    $('blocked-button').hidden = locked;
+    $('blocked-button').textContent = kind === 'ban' ? 'Voltar ao início' : 'Entrar novamente';
     $('blocked-screen').hidden = false;
+    if (locked) {
+      window.setInterval(async () => {
+        const status = await get('/api/status').catch(() => null);
+        if (status && !status.locked) window.location.reload();
+      }, 3000);
+    }
   }
   $('blocked-button').addEventListener('click', () => window.location.reload());
 
   async function applyForceMute(on) {
-    state.forceMute = on && !state.me.owner;
+    const next = on && !state.me.owner;
+    if (next !== Boolean(state.forceMute)) { state.forceMute = next; updateDock(); }
     if (!state.forceMute) return;
     const tracks = state.micStream?.getAudioTracks() || [];
     if (state.micMuted && !tracks.some((track) => track.enabled)) return;
     state.micMuted = true;
     tracks.forEach((track) => { track.enabled = false; });
     updateDock();
-    toast('O dono silenciou os microfones.');
     await post('/api/presence', { mic_muted: true, sharing: Boolean(state.screenStream) }).catch(() => {});
   }
 
@@ -672,7 +695,6 @@
     if (!choice) return;
     try {
       await post(`/api/admin/${action}`, { user_id: userId, block_new: choice === 'block' });
-      toast(action === 'kick' ? `${name} foi removido da chamada.` : `${name} foi banido.`);
     } catch (error) { toast(error.message, 'error'); }
   }
   for (const action of ['kick', 'ban']) {
@@ -683,38 +705,67 @@
     });
   }
 
+  function ownerRow(account, detail, label, action) {
+    const row = document.createElement('li');
+    const avatar = document.createElement('span');
+    avatar.className = 'owner-avatar';
+    loadParticipantPhoto(account.id, account.has_photo, avatar);
+    const info = document.createElement('span');
+    info.className = 'owner-info';
+    info.append(Object.assign(document.createElement('strong'), { textContent: account.name }),
+      Object.assign(document.createElement('small'), { textContent: detail }));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerHTML = `<svg><use href="#i-${label[0]}"/></svg>${label[1]}`;
+    button.addEventListener('click', action);
+    row.append(avatar, info, button);
+    return row;
+  }
+
+  async function ownerPost(action, body) {
+    await post(`/api/admin/${action}`, body).catch((error) => toast(error.message, 'error'));
+    renderOwnerPanel();
+  }
+
   async function renderOwnerPanel() {
     try {
-      const data = await get('/api/admin/bans');
-      $('mute-all').dataset.on = data.force_mute ? '1' : '';
-      $('mute-all').querySelector('use').setAttribute('href', data.force_mute ? '#i-unmute-all' : '#i-mute-all');
-      $('mute-all').querySelector('span').textContent = data.force_mute ? 'Liberar microfones' : 'Silenciar para todos';
-      const rows = data.bans.map((ban) => {
-        const row = document.createElement('li');
-        const label = document.createElement('span');
-        label.textContent = ban.block_new ? `${ban.name} (novas contas bloqueadas)` : ban.name;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = 'Desbanir';
-        button.addEventListener('click', async () => {
-          if (!await askOwner(`Desbanir ${ban.name}?`, 'A conta volta a poder entrar.', [['Sim, desbanir', 'yes']])) return;
-          await post('/api/admin/unban', { user_id: ban.id }).catch((error) => toast(error.message, 'error'));
-          renderOwnerPanel();
-        });
-        row.append(label, button);
-        return row;
-      });
-      if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Ninguém banido.' }));
-      $('ban-list').replaceChildren(...rows);
+      const data = await get('/api/admin/panel');
+      const when = (seconds) => new Date(seconds * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+      const banned = data.accounts.filter((account) => account.banned_at);
+      const accounts = data.accounts.map((account) => ownerRow(account, `Criada em ${when(account.created_at)}`, ['delete-user', 'Excluir'], async () => {
+        const warning = account.block_new ? ' O bloqueio de novas contas dessa pessoa também será removido.' : '';
+        if (await askOwner(`Excluir ${account.name}?`, `A conta e as mensagens serão apagadas. Não dá para desfazer.${warning}`, [['Sim, excluir', 'yes']])) ownerPost('delete', { user_id: account.id });
+      }));
+      const bans = banned.map((account) => ownerRow(account, `Banido em ${when(account.banned_at)}${account.block_new ? ' · novas contas bloqueadas' : ''}`, ['unmute-ban', 'Desbanir'], async () => {
+        if (await askOwner(`Desbanir ${account.name}?`, 'A conta volta a poder entrar.', [['Sim, desbanir', 'yes']])) ownerPost('unban', { user_id: account.id });
+      }));
+      const fill = (id, rows, empty) => {
+        $(`${id}-count`).textContent = rows.length;
+        $(`${id}-list`).replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('li'), { textContent: empty })]));
+      };
+      fill('account', accounts, 'Nenhuma conta.');
+      fill('ban', bans, 'Ninguém banido.');
+      const toggle = (id, on, icon, text) => {
+        $(id).dataset.on = on ? '1' : '';
+        $(id).querySelector('use').setAttribute('href', `#i-${icon}`);
+        $(id).querySelector('span').textContent = text;
+      };
+      toggle('lock-room', data.locked, data.locked ? 'unlock-room' : 'lock-room', data.locked ? 'Destrancar sala' : 'Trancar sala');
+      toggle('entry-effect', data.entry_effect, 'effect', `Efeito de entrada: ${data.entry_effect ? 'ligado' : 'desligado'}`);
     } catch (error) { toast(error.message, 'error'); }
   }
   $('owner-button').addEventListener('click', () => { $('owner-panel').hidden = false; renderOwnerPanel(); });
   $('owner-close').addEventListener('click', () => { $('owner-panel').hidden = true; });
-  $('mute-all').addEventListener('click', async () => {
-    const on = !$('mute-all').dataset.on;
-    if (on && !await askOwner('Silenciar todos?', 'Ninguém reativa o microfone até você liberar.', [['Sim, silenciar', 'yes']])) return;
-    await post('/api/admin/mute', { on }).catch((error) => toast(error.message, 'error'));
-    renderOwnerPanel();
+  $('lock-room').addEventListener('click', async () => {
+    const on = !$('lock-room').dataset.on;
+    if (on && !await askOwner('Trancar a sala?', 'Todos, menos você, serão removidos da chamada e do chat.', [['Sim, trancar', 'yes']])) return;
+    ownerPost('lock', { on });
+  });
+  $('entry-effect').addEventListener('click', () => ownerPost('effect', { on: !$('entry-effect').dataset.on }));
+  $('user-force-mute').addEventListener('click', async () => {
+    const person = state.people.get(menuUserId);
+    closeUserMenu();
+    if (person) await post('/api/admin/mute', { user_id: person.id, on: !person.force_muted }).catch((error) => toast(error.message, 'error'));
   });
 
   async function syncOnce() {
@@ -730,6 +781,7 @@
       state.signalCursor = data.signal_cursor || state.signalCursor;
       $('owner-button').hidden = !state.me.owner;
       await applyForceMute(Boolean(data.force_mute));
+      state.entryEffect = data.entry_effect !== false;
       updatePeople(data.people || []);
       for (const event of data.events || []) handleEvent(event);
       for (const item of data.signals || []) {
@@ -1225,7 +1277,7 @@
   }
 
   $('mic-button').addEventListener('click', async () => {
-    if (state.forceMute) { toast('O dono silenciou os microfones.'); return; }
+    if (state.forceMute) return;
     const liveTrack = state.micStream?.getAudioTracks().find((track) => track.readyState === 'live');
     if (!liveTrack) {
       await startMicrophone();
@@ -1246,6 +1298,7 @@
   });
 
   function updateDock() {
+    $('mic-button').querySelector('span').textContent = state.forceMute ? 'Bloqueado' : 'Microfone';
     const mic = $('mic-button');
     mic.classList.toggle('muted', state.micMuted);
     mic.classList.toggle('active', !state.micMuted);
@@ -1261,11 +1314,12 @@
   function handleEvent(event) {
     const payload = event.payload || {};
     if (event.kind === 'owner_join') {
-      playOwnerArrival();
+      if (state.entryEffect === false) playEventSound('join');
+      else playOwnerArrival();
       return;
     }
     if (event.kind === 'member_join') playEventSound('join');
-    if (event.kind === 'member_leave') { playEventSound('leave'); toast(payload.disconnected ? `${payload.name || 'Um participante'} perdeu a conexão.` : `${payload.name || 'Um participante'} saiu da chamada.`); }
+    if (event.kind === 'member_leave') { playEventSound('leave'); }
     if (event.kind === 'share_started') playEventSound('shareOn');
     if (event.kind === 'share_stopped') { playEventSound('shareOff'); removeRemoteShare(payload.user_id); }
     if (event.kind === 'mic_muted' || event.kind === 'audio_muted') playEventSound(event.kind === 'mic_muted' ? 'mic' : 'audio', Boolean(payload.muted));

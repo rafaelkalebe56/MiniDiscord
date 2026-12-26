@@ -148,6 +148,9 @@ def init_db() -> None:
             block_new INTEGER NOT NULL DEFAULT 0,
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS muted (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS user_origin (
             user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             kind TEXT NOT NULL,
@@ -236,6 +239,7 @@ def clear_login_failures(key: str) -> None:
 
 
 KICKED: set[str] = set()
+LOCKED_MESSAGE = "A sala foi trancada por um administrador."
 BANNED_MESSAGE = "Sua conta foi banida pelo dono da sala."
 
 def origins(handler: "App") -> list[tuple[str, str]]:
@@ -256,8 +260,12 @@ def remember_origin(con: sqlite3.Connection, handler: "App", user_id: str) -> No
 def is_banned(con: sqlite3.Connection, user_id: str) -> bool:
     return con.execute("SELECT 1 FROM bans WHERE user_id=?", (user_id,)).fetchone() is not None
 
-def force_muted(con: sqlite3.Connection) -> bool:
-    return con.execute("SELECT 1 FROM settings WHERE key='force_mute' AND value='1'").fetchone() is not None
+def force_muted(con: sqlite3.Connection, user_id: str) -> bool:
+    return con.execute("SELECT 1 FROM muted WHERE user_id=?", (user_id,)).fetchone() is not None
+
+def setting_on(con: sqlite3.Connection, key: str, default: bool = False) -> bool:
+    row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row["value"] == "1" if row else default
 
 def normalize_name(value: object) -> str:
     if not isinstance(value, str):
@@ -471,8 +479,12 @@ class App(BaseHTTPRequestHandler):
             return None
         with database() as con:
             banned = is_banned(con, user["id"])
+            locked = not user["is_owner"] and setting_on(con, "locked")
         if banned:
             self.send_json({"error": BANNED_MESSAGE}, 403)
+            return None
+        if locked:
+            self.send_json({"error": LOCKED_MESSAGE}, 423)
             return None
         return user
 
@@ -487,25 +499,29 @@ class App(BaseHTTPRequestHandler):
             with database() as con:
                 owner = con.execute("SELECT id FROM users WHERE is_owner=1 LIMIT 1").fetchone()
                 count = active_count(con)
+                locked = setting_on(con, "locked")
             return self.send_json({"owner_setup_needed": owner is None, "count": count,
-                                   "max_people": MAX_PEOPLE})
+                                   "max_people": MAX_PEOPLE, "locked": locked})
         if path == "/api/config":
             user = self.require_user()
             if not user:
                 return
             return self.send_json({"ice_servers": ICE_SERVERS, "max_people": MAX_PEOPLE})
-        if path == "/api/admin/bans":
+        if path == "/api/admin/panel":
             user = self.require_user()
             if not user:
                 return
             if not user["is_owner"]:
                 return self.send_json({"error": "Apenas o dono pode fazer isso."}, 403)
             with database() as con:
-                rows = con.execute("SELECT u.id,u.name,b.block_new FROM bans b JOIN users u ON u.id=b.user_id "
-                                   "ORDER BY b.created_at DESC").fetchall()
-                muted_all = force_muted(con)
-            return self.send_json({"force_mute": muted_all, "bans": [
-                {"id": r["id"], "name": r["name"], "block_new": bool(r["block_new"])} for r in rows]})
+                rows = con.execute("SELECT u.id,u.name,u.photo_path,u.created_at,b.created_at AS banned_at,b.block_new "
+                                   "FROM users u LEFT JOIN bans b ON b.user_id=u.id WHERE u.is_owner=0 "
+                                   "ORDER BY u.created_at DESC").fetchall()
+                locked = setting_on(con, "locked")
+                entry_effect = setting_on(con, "entry_effect", True)
+            return self.send_json({"locked": locked, "entry_effect": entry_effect, "accounts": [
+                {"id": r["id"], "name": r["name"], "has_photo": bool(r["photo_path"]), "created_at": r["created_at"],
+                 "banned_at": r["banned_at"], "block_new": bool(r["block_new"])} for r in rows]})
         if path == "/api/me":
             user = self.require_user()
             if not user:
@@ -538,11 +554,13 @@ class App(BaseHTTPRequestHandler):
                                       (event_after,)).fetchall()
                 signals = con.execute("SELECT id,from_user,payload FROM signals WHERE to_user=? AND id>? ORDER BY id LIMIT 100",
                                       (user["id"], signal_after)).fetchall()
-                muted_all = force_muted(con)
+                muted_me = force_muted(con, user["id"])
+                muted_ids = {r["user_id"] for r in con.execute("SELECT user_id FROM muted")}
+                entry_effect = setting_on(con, "entry_effect", True)
                 if signals:
                     con.executemany("DELETE FROM signals WHERE id=?", [(s["id"],) for s in signals])
             return self.send_json({
-                "people": [{"id": p["id"], "name": p["name"], "owner": bool(p["is_owner"]),
+                "people": [{"id": p["id"], "name": p["name"], "owner": bool(p["is_owner"]), "force_muted": p["id"] in muted_ids,
                             "has_photo": bool(p["photo_path"]), "mic_muted": bool(p["mic_muted"]),
                             "sharing": bool(p["sharing"]), "conn": p["conn"], "typing": p["typing_until"] > now,
                             "recording": RECORDING_UNTIL.get(p["id"], 0) > now} for p in people],
@@ -551,7 +569,7 @@ class App(BaseHTTPRequestHandler):
                 "signals": [{"id": s["id"], "from": s["from_user"], "payload": json.loads(s["payload"])} for s in signals],
                 "event_cursor": events[-1]["id"] if events else event_after,
                 "signal_cursor": signals[-1]["id"] if signals else signal_after,
-                "count": len(people), "max_people": MAX_PEOPLE, "force_mute": muted_all
+                "count": len(people), "max_people": MAX_PEOPLE, "force_mute": muted_me, "entry_effect": entry_effect
             })
         if path == "/api/messages":
             user = self.require_user()
@@ -708,6 +726,8 @@ class App(BaseHTTPRequestHandler):
                 with database() as con:
                     if not con.execute("SELECT 1 FROM users WHERE is_owner=1 LIMIT 1").fetchone():
                         return self.send_json({"error": "O proprietário ainda precisa configurar a sala."}, 409)
+                    if setting_on(con, "locked"):
+                        return self.send_json({"error": LOCKED_MESSAGE}, 423)
                     for kind, value in origins(self):
                         if con.execute("SELECT 1 FROM bans b JOIN user_origin o ON o.user_id=b.user_id "
                                        "WHERE b.block_new=1 AND o.kind=? AND o.value=?", (kind, value)).fetchone():
@@ -786,29 +806,50 @@ class App(BaseHTTPRequestHandler):
             if data is None:
                 return
             action = path.rsplit("/", 1)[-1]
+            files = []
             with database() as con:
-                if action == "mute":
-                    con.execute("INSERT INTO settings(key,value) VALUES('force_mute',?) "
-                                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                                ("1" if data.get("on") is True else "0",))
-                    if data.get("on") is True:
-                        con.execute("UPDATE live_presence SET mic_muted=1 WHERE user_id<>?", (user["id"],))
+                if action in ("lock", "effect"):
+                    key = "locked" if action == "lock" else "entry_effect"
+                    con.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                                (key, "1" if data.get("on") is True else "0"))
+                    if action == "lock" and data.get("on") is True:
+                        con.execute("DELETE FROM live_presence WHERE user_id<>?", (user["id"],))
+                        con.execute("DELETE FROM signals")
                     return self.send_json({"ok": True})
-                target = con.execute("SELECT id,name,is_owner FROM users WHERE id=?",
+                target = con.execute("SELECT id,name,is_owner,photo_path FROM users WHERE id=?",
                                      (str(data.get("user_id", "")),)).fetchone()
-                if not target or target["is_owner"] or action not in ("kick", "ban", "unban"):
+                if not target or target["is_owner"] or action not in ("kick", "ban", "unban", "mute", "delete"):
                     return self.send_json({"error": "Ação inválida."}, 400)
                 if action == "unban":
                     con.execute("DELETE FROM bans WHERE user_id=?", (target["id"],))
                     return self.send_json({"ok": True})
+                if action == "mute":
+                    if data.get("on") is True:
+                        con.execute("INSERT OR IGNORE INTO muted(user_id) VALUES(?)", (target["id"],))
+                        con.execute("UPDATE live_presence SET mic_muted=1 WHERE user_id=?", (target["id"],))
+                    else:
+                        con.execute("DELETE FROM muted WHERE user_id=?", (target["id"],))
+                    return self.send_json({"ok": True})
                 if action == "ban":
                     con.execute("INSERT OR REPLACE INTO bans(user_id,block_new,created_at) VALUES(?,?,?)",
                                 (target["id"], int(data.get("block_new") is True), time.time()))
-                else:
+                elif action == "kick":
                     KICKED.add(target["id"])
                 con.execute("DELETE FROM live_presence WHERE user_id=?", (target["id"],))
                 con.execute("DELETE FROM signals WHERE to_user=? OR from_user=?", (target["id"], target["id"]))
                 add_event(con, "member_leave", {"user_id": target["id"], "name": target["name"], "disconnected": False})
+                if action == "delete":
+                    for row in con.execute("SELECT id,audio_path FROM messages WHERE sender_id=?", (target["id"],)).fetchall():
+                        files.append(row["audio_path"])
+                        add_event(con, "message_deleted", {"message_id": row["id"]})
+                    files.append(target["photo_path"])
+                    con.execute("DELETE FROM messages WHERE sender_id=?", (target["id"],))
+                    con.execute("DELETE FROM users WHERE id=?", (target["id"],))
+            for relative in filter(None, files):
+                try:
+                    (DATA_DIR / relative).unlink(missing_ok=True)
+                except OSError:
+                    pass
             return self.send_json({"ok": True})
 
         if path == "/api/enter":
@@ -987,7 +1028,7 @@ class App(BaseHTTPRequestHandler):
             mic_muted = bool(data.get("mic_muted", False))
             sharing = bool(data.get("sharing", False))
             with database() as con:
-                if not user["is_owner"] and force_muted(con):
+                if force_muted(con, user["id"]):
                     mic_muted = True
                 con.execute("UPDATE live_presence SET last_seen=?,mic_muted=?,sharing=? WHERE user_id=?",
                             (time.time(), int(mic_muted), int(sharing), user["id"]))

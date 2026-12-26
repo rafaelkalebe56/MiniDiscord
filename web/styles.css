@@ -430,5 +430,14 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .owner-box .blocked-svg { width: 72px; height: 72px; margin: auto; color: #ff9aa2; }
 #ask-buttons { display: grid; gap: 8px; }
 .owner-box button.danger, .user-menu button.danger { color: #ff9aa2; }
-#ban-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#ban-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; overflow-wrap: anywhere; }
+.owner-box { width: min(440px, 100%); }
+.owner-box summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,.07); cursor: pointer; list-style: none; }
+.owner-box summary::after { content: ">"; margin-left: auto; transition: transform .2s; }
+.owner-box details[open] summary::after { transform: rotate(90deg); }
+.owner-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.owner-list li { display: flex; align-items: center; gap: 8px; text-align: left; }
+.owner-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #211d38; }
+.owner-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.owner-avatar svg { margin: 0; }
+.owner-info { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.owner-info small { opacity: .7; font-size: 12px; }
