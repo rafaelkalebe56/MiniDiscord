@@ -447,3 +447,10 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .own-share svg { width: 38px; height: 38px; color: #9cdbb7; }
 .own-share small { color: #8e93a5; font-size: 10px; }
 @media (max-width: 760px), (pointer: coarse) { .share-grid { inset: 12px 0; } }
+
+/* Cores dos ícones: branco é o normal, vermelho é administração/confirmação, verde é ativo. */
+svg:has(> use[href="#i-leave"]), svg:has(> use[href="#i-trash"]), svg:has(> use[href="#i-owner"]), svg:has(> use[href="#i-crown"]), svg:has(> use[href="#i-kick"]), svg:has(> use[href="#i-ban"]), svg:has(> use[href="#i-mute-all"]), svg:has(> use[href="#i-unmute-all"]), svg:has(> use[href="#i-lock-room"]), svg:has(> use[href="#i-unlock-room"]), svg:has(> use[href="#i-effect"]), svg:has(> use[href="#i-delete-user"]), svg:has(> use[href="#i-bans"]), svg:has(> use[href="#i-mic-off"]), svg:has(> use[href="#i-headphones-off"]) { color: #ff3b47; }
+svg:has(> use[href="#i-unmute-ban"]) { color: #2ee676; }
+.dock-button.active { background: rgba(46,230,118,.12); border-color: rgba(46,230,118,.2); color: #2ee676; }
+.dock-button.active span { color: #2ee676; }
+.dock-button.shared { background: rgba(46,230,118,.14); border-color: rgba(46,230,118,.25); color: #2ee676; }
