@@ -495,6 +495,9 @@ class App(BaseHTTPRequestHandler):
             return self.serve_file(WEB_DIR / "index.html")
         if path in ("/styles.css", "/app.js"):
             return self.serve_file(WEB_DIR / path.lstrip("/"))
+        if path in ("/rnnoise/index.js", "/rnnoise/rnnoise-worklet.js", "/rnnoise/gate-worklet.js",
+                    "/rnnoise/rnnoise.wasm", "/rnnoise/rnnoise_simd.wasm"):
+            return self.serve_file(WEB_DIR / path.lstrip("/"))
         if path == "/api/status":
             with database() as con:
                 owner = con.execute("SELECT id FROM users WHERE is_owner=1 LIMIT 1").fetchone()

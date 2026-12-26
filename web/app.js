@@ -226,7 +226,7 @@
       return true;
     }
     try {
-      const fresh = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
+      const fresh = await openMicrophone();
       const track = fresh.getAudioTracks()[0];
       if (!track || track.readyState !== 'live') throw new Error('Nenhuma faixa de áudio ativa foi disponibilizada.');
       const previous = state.micStream;
@@ -269,12 +269,74 @@
       autoGainControl: true, channelCount: 1 };
   }
 
+  let noiseKit = null;
+
+  // Um contexto próprio em 48 kHz, a taxa que o RNNoise espera.
+  async function loadNoiseKit() {
+    const context = new AudioContext({ sampleRate: 48000 });
+    try {
+      const lib = await import('/rnnoise/index.js');
+      const wasmBinary = await lib.loadRnnoise({ url: '/rnnoise/rnnoise.wasm', simdUrl: '/rnnoise/rnnoise_simd.wasm' });
+      await context.audioWorklet.addModule('/rnnoise/rnnoise-worklet.js');
+      await context.audioWorklet.addModule('/rnnoise/gate-worklet.js');
+      return { context, lib, wasmBinary };
+    } catch (error) {
+      context.close();
+      throw error;
+    }
+  }
+
+  function cleanStream(raw, kit) {
+    const { context, lib, wasmBinary } = kit;
+    const source = context.createMediaStreamSource(raw);
+    const denoise = new lib.RnnoiseWorkletNode(context, { maxChannels: 1, wasmBinary });
+    const gate = new lib.NoiseGateWorkletNode(context, { openThreshold: -48, closeThreshold: -55, holdMs: 400, maxChannels: 1 });
+    const output = context.createMediaStreamDestination();
+    output.channelCount = 1;
+    source.connect(denoise).connect(gate).connect(output);
+    const track = output.stream.getAudioTracks()[0];
+    const stop = track.stop.bind(track);
+    // Parar a faixa filtrada também desliga o microfone de verdade.
+    track.stop = () => {
+      stop();
+      raw.getTracks().forEach((item) => item.stop());
+      source.disconnect();
+      denoise.destroy();
+      denoise.disconnect();
+      gate.disconnect();
+    };
+    raw.getAudioTracks()[0].addEventListener('ended', () => track.dispatchEvent(new Event('ended')), { once: true });
+    return output.stream;
+  }
+
+  async function openMicrophone() {
+    const plain = audioConstraints();
+    if (state.audioMode !== 'voice' || !window.AudioWorkletNode) {
+      return navigator.mediaDevices.getUserMedia({ audio: plain });
+    }
+    let raw = null;
+    try {
+      noiseKit ||= loadNoiseKit();
+      const kit = await noiseKit;
+      // Sem um toque na tela o contexto pode não iniciar; nesse caso usa o filtro do navegador.
+      await Promise.race([kit.context.resume(), new Promise((resolve) => window.setTimeout(resolve, 600))]);
+      if (kit.context.state !== 'running') throw new Error('Filtro de ruído suspenso.');
+      raw = await navigator.mediaDevices.getUserMedia({ audio: { ...plain, noiseSuppression: false } });
+      return cleanStream(raw, kit);
+    } catch (error) {
+      console.warn('RNNoise indisponível:', error);
+      raw?.getTracks().forEach((track) => track.stop());
+      if (!raw) noiseKit = null;
+      return navigator.mediaDevices.getUserMedia({ audio: plain });
+    }
+  }
+
   async function applyAudioMode(mode) {
     state.audioMode = mode === 'ambient' ? 'ambient' : 'voice';
     localStorage.setItem(AUDIO_MODE_KEY, state.audioMode);
     if (!state.micStream) return;
     try {
-      const fresh = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
+      const fresh = await openMicrophone();
       const nextTrack = fresh.getAudioTracks()[0];
       if (!nextTrack || nextTrack.readyState !== 'live') {
         fresh.getTracks().forEach((track) => track.stop());
@@ -2010,7 +2072,7 @@
     let stream = null;
     try {
       // A gravação tem uma captura própria: mutar o microfone da chamada não silencia o áudio gravado.
-      stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
+      stream = await openMicrophone();
       if (!state.active || session !== state.session) { stream.getTracks().forEach((t) => t.stop()); return; }
       const mime = ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type)) || '';
       const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);

@@ -4,6 +4,23 @@ Projeto criado para **compartilhar a tela** e conversar por um **chat sem limite
 
 Ele foi rodado em um servidor simples, um **Moto G9** com Termux e Cloudflare Tunnel, e funcionou durante uns bons dias.
 
+## Recursos
+
+### Entrada do dono
+Quando o proprietário entra na chamada, aparece uma animação com a foto dele, coroa, portal, raios, sons e vibração. A vibração depende do aparelho e do navegador.
+
+### Controles do dono
+- **Segurando (ou clicando com o botão direito) em uma pessoa:** silenciar para todos, kick e banir. Ao banir, é possível bloquear a criação de novas contas.
+- **Botão Dono:** trancar a sala, ligar ou desligar o efeito de entrada, ver e excluir contas e desbanir.
+- Excluir uma conta apaga as mensagens dela e libera o nome.
+
+O servidor confere a permissão de dono nessas ações. O silenciamento é aplicado pelo app de cada pessoa, e o bloqueio por aparelho e rede pode ser contornado.
+
+### Redução de ruído
+No modo **Foco na voz**, o microfone usa RNNoise e um portão de ruído, e o cancelamento de eco do navegador continua ligado. Se o aparelho não suportar, o app usa o filtro do navegador. Para evitar eco, use fone.
+
+Os arquivos ficam em `web/rnnoise/` e vêm da biblioteca [@sapphi-red/web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor) 0.3.5 (licença MIT, em `web/rnnoise/LICENSE`).
+
 ## Como rodar no seu Android
 
 Estes passos supõem que a pasta `MiniDiscord` está em **Downloads**.
