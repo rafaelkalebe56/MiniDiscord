@@ -436,3 +436,14 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .owner-box button[hidden] { display: none; }
 .owner-box button svg, .owner-box summary svg { flex: none; }
 .owner-box #lock-room, .owner-box #entry-effect { justify-content: flex-start; padding: 0 12px; border-color: transparent; }
+
+/* A tela recebida cabe inteira na área, em pé ou deitada, sem empurrar a página. */
+.workspace { grid-template-rows: minmax(0,1fr); }
+.share-stage { overflow: hidden; }
+.share-grid { position: absolute; inset: 20px 7px; width: auto; height: auto; }
+.share-card video { position: absolute; inset: 0; }
+.share-focus video { position: absolute; inset: 0; transform-origin: 0 0; touch-action: none; cursor: grab; }
+.own-share { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 20px; text-align: center; color: #e4e5ed; font-size: 13px; }
+.own-share svg { width: 38px; height: 38px; color: #9cdbb7; }
+.own-share small { color: #8e93a5; font-size: 10px; }
+@media (max-width: 760px), (pointer: coarse) { .share-grid { inset: 12px 0; } }
