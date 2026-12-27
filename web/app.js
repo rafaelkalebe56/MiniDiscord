@@ -81,6 +81,7 @@
     const titles = { setup: 'Configurar sala', login: 'Entrar', register: 'Criar conta', legacy: 'Definir senha' };
     const descriptions = { setup: 'Crie a conta do proprietário.', login: 'Entre com seu nome de usuário e senha.',
       register: 'Escolha um nome de usuário e uma senha.', legacy: 'Sua conta antiga precisa de uma senha para continuar.' };
+    $('entry-screen').classList.toggle('simples', mode === 'login' || mode === 'register');
     $('entry-title').textContent = titles[mode] || 'Entrar';
     $('entry-description').textContent = descriptions[mode] || '';
   }
@@ -803,7 +804,11 @@
     button.type = 'button';
     button.innerHTML = `<svg><use href="#i-${label[0]}"/></svg>${label[1]}`;
     button.addEventListener('click', action);
-    row.append(avatar, info, button);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.append(avatar, info.firstChild);
+    details.append(summary, info, button);
+    row.append(details);
     return row;
   }
 
@@ -1180,10 +1185,8 @@
       video.playsInline = true;
       video.controls = false;
       video.muted = true;
-      if (!share.local) {
-        video.srcObject = share.stream;
-        video.play().catch(() => {});
-      }
+      video.srcObject = share.stream;
+      video.play().catch(() => {});
       const label = document.createElement('div');
       label.className = 'share-label';
       const avatar = document.createElement('span');
@@ -1194,21 +1197,13 @@
       const labelText = document.createElement('span');
       labelText.textContent = `${person?.name || state.me.name} · ${share.userId === state.me.id ? 'Sua tela' : 'Compartilhando'}`;
       label.append(avatar, labelText);
-      card.append(share.local ? ownShareNotice() : video, label);
+      card.append(video, label);
       $('share-grid').append(card);
     }
     if (state.focusedShareId && state.shares.has(state.focusedShareId)) buildFocusOverlay(state.focusedShareId);
   }
 
-  function ownShareNotice() {
-    const notice = document.createElement('div');
-    notice.className = 'own-share';
-    notice.innerHTML = '<svg><use href="#i-monitor"></use></svg><strong>Você está compartilhando a tela</strong><small>Os outros estão vendo. Toque em Parar tela para encerrar.</small>';
-    return notice;
-  }
-
   async function openShareFocus(userId) {
-    if (state.shares.get(userId)?.local) return;
     state.focusedShareId = userId;
     buildFocusOverlay(userId);
     for (const share of state.shares.values()) {
@@ -1247,58 +1242,39 @@
     });
     toolbar.append(zoomButton, fullscreen);
     overlay.append(video, toolbar);
-    // Zoom no ponto do cursor ou dos dedos; arrastar move a imagem ampliada.
-    let panX = 0;
-    let panY = 0;
+    let lastDistance = 0;
     const applyZoom = () => {
-      const width = overlay.clientWidth;
-      const height = overlay.clientHeight;
-      panX = Math.min(0, Math.max(width * (1 - zoom), panX));
-      panY = Math.min(0, Math.max(height * (1 - zoom), panY));
-      video.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+      video.style.transform = `scale(${zoom})`;
       zoomButton.title = zoom === 1 ? 'Ampliar' : 'Reduzir';
       zoomButton.setAttribute('aria-label', zoom === 1 ? 'Ampliar transmissão' : 'Reduzir transmissão');
     };
-    const local = (x, y) => {
-      const box = overlay.getBoundingClientRect();
-      return { x: x - box.left, y: y - box.top };
-    };
-    const zoomAt = (next, point) => {
-      next = Math.max(1, Math.min(4, next));
-      panX = point.x - (point.x - panX) * (next / zoom);
-      panY = point.y - (point.y - panY) * (next / zoom);
-      zoom = next;
-      applyZoom();
-    };
     zoomButton.addEventListener('click', () => {
-      zoomAt(zoom >= 3 ? 1 : Math.floor(zoom) + 1, { x: overlay.clientWidth / 2, y: overlay.clientHeight / 2 });
+      zoom = zoom >= 3 ? 1 : Math.min(3, zoom + 1);
+      applyZoom();
     });
     overlay.addEventListener('wheel', (event) => {
       if (event.target.closest('.focus-toolbar')) return;
       event.preventDefault();
-      zoomAt(zoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15), local(event.clientX, event.clientY));
+      zoom = Math.max(1, Math.min(3.2, zoom + (event.deltaY < 0 ? .12 : -.12)));
+      applyZoom();
     }, { passive: false });
-    const pointers = new Map();
-    const gesture = () => {
-      const [first, second] = [...pointers.values()];
-      if (!second) return { ...first, distance: 0 };
-      return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2, distance: Math.hypot(first.x - second.x, first.y - second.y) };
-    };
-    video.addEventListener('pointerdown', (event) => {
-      try { video.setPointerCapture(event.pointerId); } catch (_) {}
-      pointers.set(event.pointerId, local(event.clientX, event.clientY));
-    });
-    video.addEventListener('pointermove', (event) => {
-      if (!pointers.has(event.pointerId)) return;
-      const before = gesture();
-      pointers.set(event.pointerId, local(event.clientX, event.clientY));
-      const after = gesture();
-      panX += after.x - before.x;
-      panY += after.y - before.y;
-      if (before.distance && after.distance) zoomAt(zoom * (after.distance / before.distance), after);
-      else applyZoom();
-    });
-    for (const type of ['pointerup', 'pointercancel']) video.addEventListener(type, (event) => pointers.delete(event.pointerId));
+    overlay.addEventListener('touchstart', (event) => {
+      if (event.touches.length === 2) {
+        const dx = event.touches[0].clientX - event.touches[1].clientX;
+        const dy = event.touches[0].clientY - event.touches[1].clientY;
+        lastDistance = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+    overlay.addEventListener('touchmove', (event) => {
+      if (event.touches.length !== 2 || !lastDistance) return;
+      const dx = event.touches[0].clientX - event.touches[1].clientX;
+      const dy = event.touches[0].clientY - event.touches[1].clientY;
+      const distance = Math.hypot(dx, dy);
+      zoom = Math.max(1, Math.min(3.2, zoom + (distance - lastDistance) / 180));
+      lastDistance = distance;
+      applyZoom();
+    }, { passive: true });
+    overlay.addEventListener('touchend', () => { lastDistance = 0; }, { passive: true });
   }
 
   function closeShareFocus() {
@@ -1323,8 +1299,8 @@
     if (!params.encodings || !params.encodings.length) params.encodings = [{}];
     const settings = {
       low: { maxBitrate: 420000, scaleResolutionDownBy: 1.8 },
-      balanced: { maxBitrate: 2500000, scaleResolutionDownBy: 1 },
-      high: { maxBitrate: 4000000, scaleResolutionDownBy: 1 },
+      balanced: { maxBitrate: 1200000, scaleResolutionDownBy: 1.15 },
+      high: { maxBitrate: 2600000, scaleResolutionDownBy: 1 },
     }[quality] || { maxBitrate: 420000, scaleResolutionDownBy: 1.8 };
     Object.assign(params.encodings[0], settings);
     try { await sender.setParameters(params); } catch (_) {}

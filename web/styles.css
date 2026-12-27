@@ -436,21 +436,25 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 .owner-box button[hidden] { display: none; }
 .owner-box button svg, .owner-box summary svg { flex: none; }
 .owner-box #lock-room, .owner-box #entry-effect { justify-content: flex-start; padding: 0 12px; border-color: transparent; }
-
-/* A tela recebida cabe inteira na área, em pé ou deitada, sem empurrar a página. */
-.workspace { grid-template-rows: minmax(0,1fr); }
-.share-stage { overflow: hidden; }
-.share-grid { position: absolute; inset: 20px 7px; width: auto; height: auto; }
-.share-card video { position: absolute; inset: 0; }
-.share-focus video { position: absolute; inset: 0; transform-origin: 0 0; touch-action: none; cursor: grab; }
-.own-share { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 20px; text-align: center; color: #e4e5ed; font-size: 13px; }
-.own-share svg { width: 38px; height: 38px; color: #9cdbb7; }
-.own-share small { color: #8e93a5; font-size: 10px; }
-@media (max-width: 760px), (pointer: coarse) { .share-grid { inset: 12px 0; } }
-
-/* Cores dos ícones: branco é o normal, vermelho é administração/confirmação, verde é ativo. */
-svg:has(> use[href="#i-leave"]), svg:has(> use[href="#i-trash"]), svg:has(> use[href="#i-owner"]), svg:has(> use[href="#i-crown"]), svg:has(> use[href="#i-kick"]), svg:has(> use[href="#i-ban"]), svg:has(> use[href="#i-mute-all"]), svg:has(> use[href="#i-unmute-all"]), svg:has(> use[href="#i-lock-room"]), svg:has(> use[href="#i-unlock-room"]), svg:has(> use[href="#i-effect"]), svg:has(> use[href="#i-delete-user"]), svg:has(> use[href="#i-bans"]), svg:has(> use[href="#i-mic-off"]), svg:has(> use[href="#i-headphones-off"]) { color: #ff3b47; }
-svg:has(> use[href="#i-unmute-ban"]) { color: #2ee676; }
-.dock-button.active { background: rgba(46,230,118,.12); border-color: rgba(46,230,118,.2); color: #2ee676; }
-.dock-button.active span { color: #2ee676; }
-.dock-button.shared { background: rgba(46,230,118,.14); border-color: rgba(46,230,118,.25); color: #2ee676; }
+.people-grid { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; margin: auto; }
+.people-grid > .participant { flex: 0 1 calc(50% - 17px); min-width: 130px; max-width: 265px; }
+.owner-list li { display: block; }
+.owner-list details summary { gap: 10px; }
+.owner-list details[open] > .owner-info { padding: 8px 12px; }
+.owner-list details > button { width: 100%; }
+#entry-screen { position: relative; overflow: hidden; background: radial-gradient(60% 30% at 0 0, rgba(123,47,247,.3), transparent), radial-gradient(70% 35% at 0 100%, rgba(123,47,247,.35), transparent), radial-gradient(60% 30% at 100% 100%, rgba(123,47,247,.3), transparent), #020105; }
+#entry-screen > :not(.entry-stars) { position: relative; }
+#entry-screen .entry-brand { font-size: 36px; font-weight: 800; }
+#entry-screen .brand-light { color: #8b5cff; }
+#entry-screen .entry-card { background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+#entry-screen.simples #entry-title, #entry-screen.simples #entry-description, #entry-screen .entry-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#entry-screen input { min-height: 56px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); }
+#entry-screen .primary-button, #entry-screen .entry-tabs button[aria-pressed="true"] { min-height: 54px; border-radius: 29px; color: #fff; border: 1px solid rgba(255,255,255,.25); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.04) 45%, rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 10px 30px rgba(0,0,0,.55); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
+#entry-screen .entry-tabs { border-radius: 30px; }
+#entry-screen .entry-thumb { display: none; }
+#entry-error:not(:empty) { padding: 14px; border-radius: 16px; color: #fff; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); }
+.entry-stars { position: absolute; inset: 0; pointer-events: none; }
+.estrela { position: absolute; width: 18px; height: 18px; fill: #8b5cff; animation: brilha 3.2s ease-in-out infinite alternate; }
+.estrela:nth-child(odd) { animation-duration: 4s; animation-delay: -1.6s; }
+@keyframes brilha { from { transform: translateY(-3px) scale(.85); opacity: .55; } to { transform: translateY(3px) scale(1.1) rotate(12deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .estrela { animation: none; } }
