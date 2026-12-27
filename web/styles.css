@@ -449,12 +449,21 @@ svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColo
 #entry-screen .entry-card { background: none; border: 0; box-shadow: none; backdrop-filter: none; }
 #entry-screen.simples #entry-title, #entry-screen.simples #entry-description, #entry-screen .entry-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #entry-screen input { min-height: 56px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); }
-#entry-screen .primary-button, #entry-screen .entry-tabs button[aria-pressed="true"] { min-height: 54px; border-radius: 29px; color: #fff; border: 1px solid rgba(255,255,255,.25); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.04) 45%, rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 10px 30px rgba(0,0,0,.55); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
+#entry-screen .primary-button, #entry-screen .entry-thumb { min-height: 54px; border-radius: 29px; color: #fff; border: 1px solid rgba(255,255,255,.25); background: linear-gradient(160deg, rgba(255,255,255,.18), rgba(255,255,255,.04) 45%, rgba(255,255,255,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 10px 30px rgba(0,0,0,.55); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
 #entry-screen .entry-tabs { border-radius: 30px; }
-#entry-screen .entry-thumb { display: none; }
+#entry-screen .entry-tabs { padding: 5px; }
+#entry-screen .entry-tabs button { height: 48px; min-height: 48px; margin: 0; padding: 0; line-height: 48px; font-size: 14px; }
+#entry-screen .entry-thumb { top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px); min-height: 0; animation: none; transform: translateX(0); transition: transform .45s cubic-bezier(.3,1.3,.5,1); }
+#entry-screen .entry-tabs.register .entry-thumb { left: 5px; animation: none; transform: translateX(100%); }
 #entry-error:not(:empty) { padding: 14px; border-radius: 16px; color: #fff; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); }
 .entry-stars { position: absolute; inset: 0; pointer-events: none; }
 .estrela { position: absolute; width: 18px; height: 18px; fill: #8b5cff; animation: brilha 3.2s ease-in-out infinite alternate; }
 .estrela:nth-child(odd) { animation-duration: 4s; animation-delay: -1.6s; }
 @keyframes brilha { from { transform: translateY(-3px) scale(.85); opacity: .55; } to { transform: translateY(3px) scale(1.1) rotate(12deg); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .estrela { animation: none; } }
+.estrela, .estrela path { stroke: none; }
+.campo { position: relative; display: block; }
+.campo input { width: 100%; padding-left: 48px !important; padding-right: 52px !important; }
+.campo > svg { position: absolute; left: 16px; top: 50%; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: #fff; stroke-width: 1.8; pointer-events: none; }
+.campo button { position: absolute; right: 6px; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 10px; border: 0; background: none; color: #fff; cursor: pointer; }
+.campo button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }

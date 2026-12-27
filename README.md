@@ -99,6 +99,21 @@ Acesse `http://127.0.0.1:8080` e, para o túnel, use o mesmo comando do passo 3 
 ## Rodar na nuvem
 Este guia não cobre hospedagem na nuvem, porque os passos mudam de um serviço para outro. Use uma IA para ajudar nessa etapa, informando qual serviço escolheu.
 
+## Versionamento
+
+O projeto começa a ser versionado na **1.0.1**, no formato `MAIOR.MENOR.CORREÇÃO`.
+
+| Parte | Quando muda |
+| --- | --- |
+| `x.x.1` (correção) | Correção ou adição pequena e básica, sem muitas mudanças nem quebra relevante de compatibilidade. |
+| `x.1.x` (menor) | Funcionalidade nova e maior, ou refatoração de blocos maiores. |
+| `1.x.x` (maior) | Refatoração parcial ou total, com quebra de compatibilidade em partes maiores do código. |
+
+### 1.0.1
+- Animação deslizante entre Entrar e Criar conta
+- Ícone de cadeado e botão de mostrar ou esconder a senha
+- Ajustes no efeito de vidro e nas cores da tela de entrada
+
 ## Créditos
 - **Front-end:** GPT
 - **Back-end:** feito por mim

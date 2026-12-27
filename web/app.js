@@ -67,6 +67,30 @@
     window.setTimeout(() => node.remove(), 3600);
   }
 
+  function decoratePasswords() {
+    const eye = '<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>';
+    for (const input of document.querySelectorAll('#entry-screen input[type="password"]')) {
+      const field = document.createElement('span');
+      field.className = 'campo';
+      input.before(field);
+      field.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+      const button = document.createElement('button');
+      button.type = 'button';
+      const paint = () => {
+        const hidden = input.type === 'password';
+        button.setAttribute('aria-label', hidden ? 'Mostrar senha' : 'Esconder senha');
+        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${eye}${hidden ? '<path d="M3 3l18 18"/>' : ''}</svg>`;
+      };
+      button.addEventListener('click', () => {
+        input.type = input.type === 'password' ? 'text' : 'password';
+        paint();
+      });
+      field.append(input, button);
+      paint();
+    }
+  }
+  decoratePasswords();
+
   function setEntryMode(mode) {
     const visibleForm = mode === 'legacy' ? 'legacy-password-form' : `${mode}-form`;
     for (const id of ['setup-form', 'login-form', 'register-form', 'legacy-password-form']) {
