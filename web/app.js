@@ -91,6 +91,14 @@
   }
   decoratePasswords();
 
+  for (const input of document.querySelectorAll('#setup-name, #login-name, #register-name')) {
+    const field = document.createElement('span');
+    field.className = 'campo';
+    input.before(field);
+    field.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg>';
+    field.append(input);
+  }
+
   function setEntryMode(mode) {
     const visibleForm = mode === 'legacy' ? 'legacy-password-form' : `${mode}-form`;
     for (const id of ['setup-form', 'login-form', 'register-form', 'legacy-password-form']) {

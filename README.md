@@ -109,6 +109,9 @@ O projeto começa a ser versionado na **1.0.1**, no formato `MAIOR.MENOR.CORREÇ
 | `x.1.x` (menor) | Funcionalidade nova e maior, ou refatoração de blocos maiores. |
 | `1.x.x` (maior) | Refatoração parcial ou total, com quebra de compatibilidade em partes maiores do código. |
 
+### 1.0.2
+- Ícone de usuário no campo de nome do site
+
 ### 1.0.1
 - Animação deslizante entre Entrar e Criar conta
 - Ícone de cadeado e botão de mostrar ou esconder a senha
