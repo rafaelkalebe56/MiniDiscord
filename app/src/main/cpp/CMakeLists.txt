@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(denoise C)
+file(GLOB RNNOISE ${CMAKE_CURRENT_SOURCE_DIR}/rnnoise/src/*.c)
+add_library(denoise SHARED denoise_jni.c ${RNNOISE})
+target_include_directories(denoise PRIVATE rnnoise/include rnnoise/src)
+target_compile_options(denoise PRIVATE -O3)
+target_link_libraries(denoise m)
