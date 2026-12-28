@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>Mini Discord</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-mark" viewBox="0 0 36 36"><path d="M7 10.5A5.5 5.5 0 0 1 12.5 5h11A5.5 5.5 0 0 1 29 10.5v6a5.5 5.5 0 0 1-5.5 5.5H17l-6.5 5v-5.3A5.5 5.5 0 0 1 7 16.5z"/><path d="M12 12h12M12 17h7"/><path d="M8 26.5a5 5 0 0 0 4.5 4.5h10a5 5 0 0 0 5-5"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18M9 9v3.5a3 3 0 0 0 5.1 2.1M15 9V5.5a3 3 0 0 0-5.8-1M5.5 11.5a6.5 6.5 0 0 0 11 4.6M12 18v3.5M8.5 21.5h7"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3.5 13v-1a8.5 8.5 0 0 1 17 0v1M3.5 13h3v7h-1a2 2 0 0 1-2-2zM20.5 13h-3v7h1a2 2 0 0 0 2-2z"/></symbol>
+    <symbol id="i-headphones-off" viewBox="0 0 24 24"><path d="M3 3 21 21M4 13v-1a8 8 0 0 1 13.5-5.8M20 13v-1a8 8 0 0 0-1-3.9M4 13h3v7H6a2 2 0 0 1-2-2zM20 13h-3v7h1a2 2 0 0 0 2-2z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 13V8m-3 3 3-3 3 3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M18.66 10.21 L21.21 10.71 L21.21 13.29 L18.66 13.79 L17.98 15.45 L19.43 17.60 L17.60 19.43 L15.45 17.98 L13.79 18.66 L13.29 21.21 L10.71 21.21 L10.21 18.66 L8.55 17.98 L6.40 19.43 L4.57 17.60 L6.02 15.45 L5.34 13.79 L2.79 13.29 L2.79 10.71 L5.34 10.21 L6.02 8.55 L4.57 6.40 L6.40 4.57 L8.55 6.02 L10.21 5.34 L10.71 2.79 L13.29 2.79 L13.79 5.34 L15.45 6.02 L17.60 4.57 L19.43 6.40 L17.98 8.55Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8M8 12.5h5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m21 3-7.2 18-3.4-7.4L3 10.2 21 3Z"/><path d="M10.4 13.6 15 9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="m9 8-5 4 5 4"/><path d="M4 12h9a7 7 0 0 1 7 7v1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 8 5 4 4-7 4 7 5-4-2 11H5L3 8Z"/><path d="M6 22h12"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-4 5 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5h3v14H8zM15 5h3v14h-3z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M10.8 7.5v6.6M7.5 10.8h6.6"/></symbol>
+    <symbol id="i-leave" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-kick" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><path d="M15 11h7m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><circle cx="17.5" cy="9" r="4.5"/><path d="m14.5 12 6-6"/></symbol>
+    <symbol id="i-mute-all" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-unmute-all" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/><path d="M2.5 7v5M21.5 7v5"/></symbol>
+    <symbol id="i-owner" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.500 3.500 9 8 11 4.500-2 8-5.500 8-11V5Z"/><path d="m8 14-.5-6 2.700 2L12 7l1.800 3 2.700-2-.5 6Z"/></symbol>
+    <symbol id="i-lock-room" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v3"/></symbol>
+    <symbol id="i-unlock-room" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V7a4 4 0 0 1 7.7-1.5M12 14.5v3"/></symbol>
+    <symbol id="i-effect" viewBox="0 0 24 24"><path d="M10 3l2 7 7 2-7 2-2 7-2-7-6-2 6-2ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="i-delete-user" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><path d="m16 7 6 6m0-6-6 6"/></symbol>
+    <symbol id="i-unmute-ban" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><path d="m14 10 2.5 2.5L22 7"/></symbol>
+    <symbol id="i-accounts" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 17c.5-4 6.5-4 7 0M15 9h3M15 13h3"/></symbol>
+    <symbol id="i-bans" viewBox="0 0 24 24"><path d="M4 6h9M4 12h6M4 18h7"/><circle cx="17" cy="15" r="5"/><path d="m13.5 18.5 7-7"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11"/></symbol>
+  </svg>
+
+  <div id="app-loading" class="app-loading" role="status" aria-live="polite">
+    <span class="loading-mark"><svg><use href="#i-mark"></use></svg></span>
+    <span class="loading-spinner"></span>
+    <strong>Mini Discord</strong>
+    <small>Carregando sua sala...</small>
+  </div>
+  <div id="app" class="app-root">
+    <section id="entry-screen" class="entry-screen" aria-live="polite">
+      <div class="entry-stars" aria-hidden="true"><svg class="estrela" style="left:7%;top:8%" viewBox="-10 -10 20 20"><path d="M0-10Q0 0 10 0Q0 0 0 10Q0 0-10 0Q0 0 0-10Z"/></svg><svg class="estrela" style="left:91%;top:6%" viewBox="-10 -10 20 20"><path d="M0-10Q0 0 10 0Q0 0 0 10Q0 0-10 0Q0 0 0-10Z"/></svg><svg class="estrela" style="left:40%;top:14%" viewBox="-10 -10 20 20"><path d="M0-10Q0 0 10 0Q0 0 0 10Q0 0-10 0Q0 0 0-10Z"/></svg><svg class="estrela" style="left:10%;top:73%" viewBox="-10 -10 20 20"><path d="M0-10Q0 0 10 0Q0 0 0 10Q0 0-10 0Q0 0 0-10Z"/></svg><svg class="estrela" style="left:88%;top:77%" viewBox="-10 -10 20 20"><path d="M0-10Q0 0 10 0Q0 0 0 10Q0 0-10 0Q0 0 0-10Z"/></svg></div>
+      <div class="entry-brand"><span class="brand-mark"><svg><use href="#i-mark"/></svg></span><span>Mini <span class="brand-light">Discord</span></span></div>
+      <div class="entry-card glass-panel">
+        <div id="entry-tabs" class="entry-tabs" hidden><span class="entry-thumb"></span><button id="show-login" type="button">Entrar</button><button id="show-register" type="button">Criar conta</button></div>
+        <h1 id="entry-title">Entrar</h1>
+        <p id="entry-description" class="entry-description">Acesse sua conta ou crie uma nova.</p>
+        <form id="setup-form" class="entry-form" hidden>
+          <label for="setup-name">Nome de usuário</label>
+          <input id="setup-name" placeholder="Nome" maxlength="15" autocomplete="username" required>
+          <label for="setup-password">Senha</label>
+          <input id="setup-password" placeholder="Senha" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          <label for="setup-code">Código inicial do proprietário</label>
+          <input id="setup-code" placeholder="Código do proprietário" autocomplete="one-time-code" required>
+          <button class="primary-button" type="submit">Criar conta do proprietário</button>
+        </form>
+        <form id="login-form" class="entry-form" hidden>
+          <label for="login-name">Nome de usuário</label>
+          <input id="login-name" placeholder="Nome" maxlength="15" autocomplete="username" required>
+          <label for="login-password">Senha</label>
+          <input id="login-password" placeholder="Senha" type="password" maxlength="128" autocomplete="current-password" required>
+          <button class="primary-button" type="submit">Entrar</button>
+        </form>
+        <form id="register-form" class="entry-form" hidden>
+          <label for="register-name">Nome de usuário</label>
+          <input id="register-name" placeholder="Nome" maxlength="15" autocomplete="username" required>
+          <label for="register-password">Senha</label>
+          <input id="register-password" placeholder="Senha" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          <button class="primary-button" type="submit">Criar conta</button>
+        </form>
+        <form id="legacy-password-form" class="entry-form" hidden>
+          <label for="legacy-password">Crie uma senha para sua conta atual</label>
+          <input id="legacy-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          <button class="primary-button" type="submit">Salvar senha e entrar</button>
+        </form>
+        <div id="entry-error" class="entry-error" role="alert"></div>
+      </div>
+    </section>
+
+    <section id="left-screen" class="entry-screen" hidden>
+      <div class="entry-card glass-panel">
+        <div class="eyebrow">SALA PRIVADA</div>
+        <h1>Você saiu da chamada</h1>
+        <p>Sua conta continua conectada neste navegador.</p>
+        <button id="rejoin-button" class="small-primary left-button" type="button">Entrar na chamada</button>
+        <button id="left-logout" class="soft-button wide" type="button"><svg aria-hidden="true"><use href="#i-leave"/></svg>Sair da conta</button>
+      </div>
+    </section>
+    <section id="room-screen" class="room-screen" hidden>
+      <header class="topbar">
+        <div class="topbar-brand"><span class="brand-mark small"><svg><use href="#i-mark"/></svg></span><span class="brand-word">mini<span>discord</span></span></div>
+        <div class="room-meta"><span class="live-dot"></span><span>SALA PRIVADA</span><i></i><span id="room-count">1 / 5</span></div>
+        <div class="topbar-actions"><span id="connection-state" class="connection-state">Conectado</span><button id="reconnect-button" class="reconnect-button" hidden>Reconectar</button></div>
+      </header>
+
+      <div class="workspace">
+        <main class="stage-column">
+          <div class="stage-heading"><div><div class="eyebrow">ESPAÇO DE CONVERSA</div><h1>Na chamada</h1></div><div id="stage-subtitle" class="stage-subtitle">As pessoas aparecem aqui.</div></div>
+          <section id="share-stage" class="share-stage" hidden>
+            <div id="share-grid" class="share-grid"></div>
+            <div id="share-focus" class="share-focus" hidden></div>
+          </section>
+          <section id="people-stage" class="people-stage">
+            <div id="people-grid" class="people-grid"></div>
+          </section>
+        </main>
+
+        <aside id="chat-panel" class="chat-panel glass-panel">
+          <div class="chat-header"><div><div class="eyebrow">CONVERSA</div><h2>Mensagens</h2></div><button id="chat-close" class="icon-button mobile-only" aria-label="Fechar conversa"><svg><use href="#i-close"/></svg></button></div>
+          <div id="chat-list" class="chat-list" aria-live="polite"><div class="chat-empty">As mensagens da chamada aparecem aqui.</div></div>
+          <div id="reply-composer" class="reply-composer" hidden><div class="reply-composer-copy"><small>RESPONDENDO A</small><strong id="reply-author"></strong><span id="reply-preview"></span></div><button id="reply-cancel" class="icon-button" aria-label="Cancelar resposta"><svg><use href="#i-close"/></svg></button></div>
+          <div id="typing-indicator" class="typing-indicator" aria-live="polite" hidden></div>
+          <form id="message-form" class="message-composer">
+            <textarea id="message-input" rows="1" placeholder="Escreva uma mensagem..." aria-label="Mensagem"></textarea>
+            <button id="send-button" class="send-button" type="submit" aria-label="Gravar áudio"><svg><use href="#i-mic"/></svg></button>
+          </form>
+          <div id="record-panel" class="record-panel" hidden>
+            <div class="record-top"><span id="recording-time">0:00</span><div id="record-wave" class="record-wave" aria-hidden="true"></div></div>
+            <div class="record-actions">
+              <button id="record-delete" class="record-glass danger" type="button" aria-label="Apagar gravação"><svg><use href="#i-trash"/></svg></button>
+              <button id="record-pause" class="record-glass" type="button" aria-label="Pausar gravação"><svg><use href="#i-pause"/></svg><span>Pausar</span></button>
+              <button id="record-send" class="record-send" type="button" aria-label="Enviar áudio"><svg><use href="#i-send"/></svg></button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <nav class="control-dock glass-panel" aria-label="Controles da chamada">
+        <button id="mic-button" class="dock-button" aria-label="Silenciar microfone" title="Microfone"><svg><use href="#i-mic"/></svg><span>Microfone</span></button>
+        <button id="audio-button" class="dock-button" aria-label="Silenciar áudio recebido" title="Áudio recebido"><svg><use href="#i-headphones"/></svg><span>Áudio</span></button>
+        <button id="share-button" class="dock-button desktop-only" aria-label="Compartilhar tela" title="Compartilhar tela"><svg><use href="#i-monitor"/></svg><span>Tela</span></button>
+        <button id="settings-button" class="dock-button" aria-label="Configurações" title="Configurações"><svg><use href="#i-settings"/></svg><span>Ajustes</span></button>
+        <button id="chat-button" class="dock-button mobile-only" aria-label="Abrir conversa" title="Conversa"><svg><use href="#i-chat"/></svg><span>Chat</span><b id="chat-badge" class="unread-badge" hidden></b></button>
+        <button id="owner-button" class="dock-button" aria-label="Painel do dono" title="Painel do dono" hidden><svg><use href="#i-owner"/></svg><span>Dono</span></button>
+        <button id="leave-button" class="dock-button leave" aria-label="Sair da chamada" title="Sair da chamada"><svg><use href="#i-leave"/></svg><span>Sair</span></button>
+      </nav>
+    </section>
+  </div>
+
+  <div id="context-menu" class="context-menu glass-panel" hidden>
+    <button data-action="reply"><svg><use href="#i-reply"/></svg>Responder</button>
+    <button data-action="copy"><svg><use href="#i-copy"/></svg>Copiar</button>
+    <button data-action="delete" class="danger-action" hidden><svg><use href="#i-trash"/></svg>Apagar</button>
+  </div>
+
+  <div id="user-menu" class="context-menu user-menu glass-panel" hidden>
+    <strong id="user-menu-name"></strong>
+    <button id="user-mute" type="button"><svg><use href="#i-volume"/></svg><span>Silenciar</span></button>
+    <button id="user-force-mute" type="button" hidden><svg><use href="#i-mute-all"/></svg><span>Silenciar para todos</span></button>
+    <button id="user-kick" class="danger" type="button" hidden><svg><use href="#i-kick"/></svg><span>Kick</span></button>
+    <button id="user-ban" class="danger" type="button" hidden><svg><use href="#i-ban"/></svg><span>Banir</span></button>
+    <label class="user-volume"><span>Volume <output id="user-volume-value">100%</output></span><input id="user-volume" type="range" min="0" max="100" step="5" value="100"></label>
+  </div>
+
+  <div id="settings-modal" class="modal-backdrop" hidden>
+    <section class="settings-modal glass-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-heading"><div><div class="eyebrow">PREFERÊNCIAS</div><h2 id="settings-title">Configurações</h2></div><button class="icon-button" data-close-modal aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
+      <div class="profile-editor"><button id="photo-button" class="profile-photo-button" type="button"><span id="settings-avatar" class="avatar-placeholder"><svg><use href="#i-user"/></svg></span><span class="photo-edit"><svg><use href="#i-photo"/></svg></span></button><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden><div class="profile-copy"><strong id="settings-current-name">Seu nome</strong><span>Foto de perfil</span><button id="remove-photo" class="soft-button" type="button"><svg aria-hidden="true"><use href="#i-trash"/></svg>Remover foto</button></div></div>
+      <form id="name-form" class="settings-form"><label for="profile-name">Nome na chamada</label><div class="inline-field"><input id="profile-name" maxlength="15" required><button class="small-primary" type="submit">Salvar</button></div><small>Até 15 caracteres. Letras, números, espaços, _, - e ponto.</small></form>
+      <div class="settings-divider"></div>
+      <div class="settings-section"><div><strong>Tratamento de áudio</strong><span>Escolha o que o microfone deve preservar.</span></div><div class="mode-options"><label class="mode-option"><input type="radio" name="audio-mode" value="voice" checked><span><strong>Foco na voz</strong><small>Reduz sons do ambiente.</small></span></label><label class="mode-option"><input type="radio" name="audio-mode" value="ambient"><span><strong>Voz e ambiente</strong><small>Preserva melhor os sons ao redor.</small></span></label></div></div>
+      <div class="settings-divider"></div>
+      <div class="settings-footer"><button id="logout-button" class="soft-button wide" type="button"><svg aria-hidden="true"><use href="#i-leave"/></svg>Sair da conta</button></div>
+    </section>
+  </div>
+
+  <div id="owner-arrival" class="owner-arrival" hidden>
+    <canvas class="arrival-canvas"></canvas>
+    <div class="arrival-center">
+      <svg class="arrival-crown" viewBox="0 0 120 84" aria-hidden="true">
+        <defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c2"/><stop offset=".45" stop-color="#ffc83d"/><stop offset="1" stop-color="#a86b00"/></linearGradient></defs>
+        <path fill="url(#ouro)" stroke="#fff1b8" stroke-width="2" stroke-linejoin="round" d="M14 64 7 20l29 22L60 8l24 34 29-22-7 44Z"/>
+        <rect x="14" y="68" width="92" height="11" rx="4" fill="url(#ouro)"/>
+        <g fill="url(#ouro)"><circle cx="7" cy="17" r="6"/><circle cx="60" cy="7" r="6"/><circle cx="113" cy="17" r="6"/></g>
+        <path fill="#35e6ff" d="m60 42 8 11-8 11-8-11Z"/><g fill="#b57bff"><circle cx="34" cy="55" r="5"/><circle cx="86" cy="55" r="5"/></g>
+      </svg>
+      <div class="arrival-ring"><span class="arrival-avatar"></span></div>
+      <strong id="arrival-name"></strong>
+      <span id="arrival-text">entrou na chamada</span>
+    </div>
+  </div>
+
+  <div id="owner-panel" class="owner-layer" hidden>
+    <section class="owner-box glass-panel" role="dialog" aria-label="Painel do dono">
+      <h2>Painel do dono</h2>
+      <button id="lock-room" type="button"><svg><use href="#i-lock-room"/></svg><span>Trancar sala</span></button>
+      <button id="entry-effect" type="button"><svg><use href="#i-effect"/></svg><span>Efeito de entrada</span></button>
+      <details><summary><svg><use href="#i-accounts"/></svg>Contas registradas (<span id="account-count">0</span>)</summary><ul id="account-list" class="owner-list"></ul></details>
+      <details><summary><svg><use href="#i-bans"/></svg>Banidos (<span id="ban-count">0</span>)</summary><ul id="ban-list" class="owner-list"></ul></details>
+      <button id="owner-close" type="button">Fechar</button>
+    </section>
+  </div>
+  <div id="ask-screen" class="owner-layer top" hidden>
+    <section class="owner-box glass-panel" role="alertdialog" aria-labelledby="ask-title">
+      <h2 id="ask-title"></h2><p id="ask-text"></p><div id="ask-buttons"></div>
+    </section>
+  </div>
+  <div id="blocked-screen" class="owner-layer top solid" hidden>
+    <section class="owner-box">
+      <svg class="blocked-svg"><use id="blocked-icon" href="#i-ban"/></svg>
+      <h2 id="blocked-title"></h2><p id="blocked-text"></p>
+      <button id="blocked-button" type="button"></button>
+    </section>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

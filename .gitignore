@@ -1,8 +1,3 @@
-.gradle/
-build/
-app/build/
-*.jks
-*.keystore
-*.b64
-app/src/main/cpp/rnnoise/
-.cxx/
+data/
+__pycache__/
+*.pyc
