@@ -109,6 +109,12 @@ O projeto começa a ser versionado na **1.0.1**, no formato `MAIOR.MENOR.CORREÇ
 | `x.1.x` (menor) | Funcionalidade nova e maior, ou refatoração de blocos maiores. |
 | `1.x.x` (maior) | Refatoração parcial ou total, com quebra de compatibilidade em partes maiores do código. |
 
+### 1.2.0
+- Janelinha flutuante, ícone de olho com quem está assistindo e tela cheia deitada
+- Volume salvo por pessoa, tela sempre ligada em chamada e reconexão automática
+- Separadores por data e botão para voltar às mensagens novas
+- Animações mais suaves
+
 ### 1.0.2
 - Ícone de usuário no campo de nome do site
 

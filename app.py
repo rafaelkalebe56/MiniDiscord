@@ -239,6 +239,7 @@ def clear_login_failures(key: str) -> None:
 
 
 KICKED: set[str] = set()
+WATCHING: dict[str, str] = {}
 LOCKED_MESSAGE = "A sala foi trancada por um administrador."
 BANNED_MESSAGE = "Sua conta foi banida pelo dono da sala."
 
@@ -562,7 +563,7 @@ class App(BaseHTTPRequestHandler):
             return self.send_json({
                 "people": [{"id": p["id"], "name": p["name"], "owner": bool(p["is_owner"]), "force_muted": p["id"] in muted_ids,
                             "has_photo": bool(p["photo_path"]), "mic_muted": bool(p["mic_muted"]),
-                            "sharing": bool(p["sharing"]), "conn": p["conn"], "typing": p["typing_until"] > now,
+                            "sharing": bool(p["sharing"]), "watching": WATCHING.get(p["id"], ""), "conn": p["conn"], "typing": p["typing_until"] > now,
                             "recording": RECORDING_UNTIL.get(p["id"], 0) > now} for p in people],
                 "events": [{"id": e["id"], "kind": e["kind"], "payload": json.loads(e["payload"]),
                             "created_at": e["created_at"]} for e in events],
@@ -863,12 +864,15 @@ class App(BaseHTTPRequestHandler):
                     return self.send_json({"error": "A sala já está cheia (5/5)."}, 409)
                 con.execute("DELETE FROM signals WHERE to_user=? OR from_user=?", (user["id"], user["id"]))
                 previous_event = con.execute("SELECT COALESCE(MAX(id),0) FROM events").fetchone()[0]
+                was_present = con.execute("SELECT 1 FROM live_presence WHERE user_id=?", (user["id"],)).fetchone()
+                WATCHING.pop(user["id"], None)
                 con.execute("INSERT INTO live_presence(user_id,last_seen,mic_muted,sharing,conn) VALUES(?,?,0,0,?) "
                             "ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen,mic_muted=0,sharing=0,conn=excluded.conn",
                             (user["id"], now, secrets.token_hex(8)))
                 remember_origin(con, self, user["id"])
                 kind = "owner_join" if user["is_owner"] else "member_join"
-                add_event(con, kind, {"user_id": user["id"], "name": user["name"]})
+                if not was_present:
+                    add_event(con, kind, {"user_id": user["id"], "name": user["name"]})
             return self.send_json({"ok": True, "profile": self.public_user(user), "event_cursor": previous_event})
 
         if path == "/api/leave":
@@ -1018,6 +1022,13 @@ class App(BaseHTTPRequestHandler):
                     return self.send_json({"error": "Participante desconectado."}, 410)
                 con.execute("INSERT INTO signals(from_user,to_user,payload,created_at) VALUES(?,?,?,?)",
                             (user["id"], to_user, json.dumps(payload, separators=(",", ":")), time.time()))
+            return self.send_json({"ok": True})
+
+        if path == "/api/watch":
+            data = self.read_json(1_024)
+            if data is None:
+                return
+            WATCHING[user["id"]] = str(data.get("user_id", ""))[:64]
             return self.send_json({"ok": True})
 
         if path == "/api/presence":

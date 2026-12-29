@@ -640,7 +640,8 @@
       const saved = JSON.parse(localStorage.getItem(VOLUME_KEY) || '{}')[userId];
       if (saved) return saved;
     } catch (_) {}
-    return state.userAudio.get(userId) || { volume: 1, muted: false };
+    const saved = Number(localStorage.getItem(`minidiscord-volume-${userId}`) ?? 1);
+    return state.userAudio.get(userId) || { volume: Math.min(1, Math.max(0, saved)), muted: false };
   }
 
   function saveUserAudio(userId, changes) {
@@ -729,6 +730,7 @@
   $('user-volume').addEventListener('input', (event) => {
     if (!menuUserId) return;
     saveUserAudio(menuUserId, { volume: Number(event.target.value) / 100 });
+    localStorage.setItem(`minidiscord-volume-${menuUserId}`, String(Number(event.target.value) / 100));
     $('user-volume-value').textContent = `${event.target.value}%`;
   });
   document.addEventListener('pointerdown', (event) => {
@@ -1237,6 +1239,7 @@
 
   async function openShareFocus(userId) {
     state.focusedShareId = userId;
+    if (userId !== state.me.id) watch(userId);
     buildFocusOverlay(userId);
     for (const share of state.shares.values()) {
       if (!share.local) setShareQuality(share.userId, share.userId === userId ? 'high' : 'low');
@@ -1272,7 +1275,28 @@
     fullscreen.addEventListener('click', () => {
       if (overlay.requestFullscreen) overlay.requestFullscreen().catch(() => {});
     });
-    toolbar.append(zoomButton, fullscreen);
+    fullscreen.addEventListener('click', () => {
+      watch(share.userId);
+      screen.orientation?.lock?.('landscape').catch(() => {});
+    });
+    const eye = document.createElement('button');
+    eye.type = 'button';
+    eye.className = 'eye-button';
+    eye.dataset.sharer = share.userId;
+    eye.setAttribute('aria-label', 'Quem está assistindo');
+    eye.addEventListener('click', () => showViewers(share.userId));
+    const pip = document.createElement('button');
+    pip.type = 'button';
+    pip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M13 12h5v4h-5z"/></svg>';
+    pip.setAttribute('aria-label', 'Janelinha');
+    pip.hidden = !document.pictureInPictureEnabled;
+    pip.addEventListener('click', () => video.requestPictureInPicture().catch(() => {}));
+    video.addEventListener('click', () => {
+      watch(share.userId);
+      toolbar.classList.toggle('visivel');
+    });
+    paintEye(eye);
+    toolbar.append(zoomButton, fullscreen, pip, eye);
     overlay.append(video, toolbar);
     let lastDistance = 0;
     const applyZoom = () => {
@@ -1310,6 +1334,7 @@
   }
 
   function closeShareFocus() {
+    if (watching) watch('');
     state.focusedShareId = null;
     $('share-focus').hidden = true;
     $('share-focus').replaceChildren();
@@ -1747,6 +1772,96 @@
 
   document.addEventListener('visibilitychange', () => { if (chatIsVisible()) clearUnread(); });
 
+  let watching = '';
+  let wakeLock = null;
+  let wasOffline = false;
+
+  function watch(userId) {
+    if (watching === userId) return;
+    watching = userId;
+    post('/api/watch', { user_id: userId }).catch(() => {});
+  }
+
+  function viewersOf(userId) {
+    return [...state.people.values()].filter((person) => person.watching === userId && person.id !== userId);
+  }
+
+  function paintEye(button) {
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>${viewersOf(button.dataset.sharer).length}</span>`;
+  }
+
+  function showViewers(userId) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'viewers';
+    const viewers = viewersOf(userId);
+    dialog.append(Object.assign(document.createElement('h3'), { textContent: `Assistindo (${viewers.length})` }));
+    for (const person of viewers) {
+      const row = document.createElement('div');
+      const avatar = document.createElement('span');
+      avatar.className = 'owner-avatar';
+      loadParticipantPhoto(person.id, person.has_photo, avatar);
+      row.append(avatar, Object.assign(document.createElement('span'), { textContent: person.name }));
+      dialog.append(row);
+    }
+    const close = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Fechar' });
+    close.addEventListener('click', () => dialog.close());
+    dialog.append(close);
+    dialog.addEventListener('close', () => dialog.remove());
+    (document.fullscreenElement || document.body).append(dialog);
+    dialog.showModal();
+  }
+
+  function dayGroup(seconds) {
+    const start = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const day = start(new Date(seconds * 1000));
+    const today = start(new Date());
+    const days = Math.round((today - day) / 86400000);
+    if (days <= 0) return 'Hoje';
+    if (days === 1) return 'Ontem';
+    if (days === 2) return 'Antes de ontem';
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    if (day >= monday) return 'Esta semana';
+    monday.setDate(monday.getDate() - 7);
+    if (day >= monday) return 'Semana passada';
+    const months = (today.getFullYear() - day.getFullYear()) * 12 + today.getMonth() - day.getMonth();
+    if (months === 0) return 'Este mês';
+    if (months === 1) return 'Mês passado';
+    if (day.getFullYear() === today.getFullYear()) return 'Este ano';
+    return day.getFullYear() === today.getFullYear() - 1 ? 'Ano passado' : 'Antigo';
+  }
+
+  const older = Object.assign(document.createElement('button'), { type: 'button', className: 'older-button', hidden: true, textContent: 'Você está vendo mensagens antigas ↓' });
+  $('chat-list').after(older);
+  older.addEventListener('click', () => $('chat-list').scrollTo({ top: $('chat-list').scrollHeight, behavior: 'smooth' }));
+  $('chat-list').addEventListener('scroll', () => {
+    const list = $('chat-list');
+    older.hidden = list.scrollHeight - list.scrollTop - list.clientHeight < 200;
+  }, { passive: true });
+
+  async function keepAwake() {
+    const wanted = state.active && state.people.size > 1 && document.visibilityState === 'visible';
+    if (wanted && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
+      wakeLock?.addEventListener('release', () => { wakeLock = null; });
+    } else if (!wanted && wakeLock) {
+      await wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+  }
+  window.setInterval(() => {
+    keepAwake();
+    document.querySelectorAll('.eye-button').forEach(paintEye);
+  }, 2000);
+  window.addEventListener('offline', () => { wasOffline = true; });
+  window.addEventListener('online', () => {
+    if (state.active && wasOffline) rejoin().catch(() => {});
+    wasOffline = false;
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) screen.orientation?.unlock?.();
+  });
+
   function renderMessages() {
     const list = $('chat-list');
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 55;
@@ -1756,7 +1871,13 @@
       empty.className = 'chat-empty'; empty.textContent = 'As mensagens da chamada aparecem aqui.';
       list.append(empty); return;
     }
-    for (const message of state.messages) list.append(createMessageNode(message));
+    let previous = '';
+    for (const message of state.messages) {
+      const group = dayGroup(message.created_at);
+      if (group !== previous) list.append(Object.assign(document.createElement('div'), { className: 'day-group', textContent: group }));
+      previous = group;
+      list.append(createMessageNode(message));
+    }
     if (nearBottom) list.scrollTop = list.scrollHeight;
     if (state.currentMessageAudio) updateMessageAudioUI(state.currentMessageAudio);
   }
